@@ -16,6 +16,7 @@ import { getAppNowString } from "../utils/dateUtils";
 
 interface CreateDispatchWizardModalProps {
   initialJob?: DispatchJob;
+  jobs?: DispatchJob[];
   vehicles: TruckVehicle[];
   drivers?: DriverProfile[];
   helpers?: HelperProfile[];
@@ -32,6 +33,7 @@ interface CreateDispatchWizardModalProps {
 
 export default function CreateDispatchWizardModal({
   initialJob,
+  jobs = [],
   vehicles,
   drivers = [],
   helpers = [],
@@ -561,6 +563,7 @@ export default function CreateDispatchWizardModal({
 
             {currentStep === 2 && (
               <StepTruck
+                jobs={jobs}
                 selectedTruckId={selectedTruckId}
                 setSelectedTruckId={setSelectedTruckId}
                 selectedDriverName={selectedDriverName}

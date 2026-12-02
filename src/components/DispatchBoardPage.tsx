@@ -846,6 +846,7 @@ export default function DispatchBoardPage({
       {/* Create Dispatch Ticket Wizard Modal */}
       {showAddForm && (
         <CreateDispatchWizardModal
+          jobs={jobs}
           vehicles={vehicles}
           drivers={drivers}
           helpers={helpers}
@@ -872,6 +873,7 @@ export default function DispatchBoardPage({
       {editingJob && (
         <CreateDispatchWizardModal
           initialJob={editingJob}
+          jobs={jobs}
           vehicles={vehicles}
           drivers={drivers}
           helpers={helpers}

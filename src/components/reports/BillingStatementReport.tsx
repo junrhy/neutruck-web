@@ -45,8 +45,8 @@ export const BillingStatementReport: React.FC<BillingStatementReportProps> = ({
 }) => {
   const { user, hasPermission } = useAuth();
   const canSetPrepared = !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("billing_status_prepared") || hasPermission("waybills");
-  const canSetChecked = !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("billing_status_checked");
-  const canSetApproved = !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("billing_status_approved");
+  const canSetChecked = !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("billing_status_checked") || hasPermission("waybills");
+  const canSetApproved = !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("billing_status_approved") || hasPermission("waybills");
   const canDeleteStatement = !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("billing_delete_statement") || hasPermission("waybills");
 
   // Unique list of clients from jobs and client profiles

@@ -1771,13 +1771,44 @@ export default function App() {
     }
   };
 
+  const computeTruckStatusFromJobs = (
+    truckId: string,
+    allJobs: DispatchJob[],
+    currentStatus?: TruckVehicle["status"]
+  ): TruckVehicle["status"] => {
+    if (currentStatus === "Maintenance" || currentStatus === "Decommissioned") {
+      return currentStatus;
+    }
+    const activeTruckJobs = allJobs.filter(
+      (j) =>
+        j.truckId === truckId &&
+        !j.isArchived &&
+        j.deliveryStatus !== "Delivered" &&
+        j.deliveryStatus !== "Cancelled" &&
+        j.deliveryStatus !== "Draft"
+    );
+    if (
+      activeTruckJobs.some(
+        (j) =>
+          j.deliveryStatus === "In Transit" ||
+          j.deliveryStatus === "Port Queueing" ||
+          j.deliveryStatus === "Onboard RoRo"
+      )
+    ) {
+      return "In Transit";
+    }
+    if (activeTruckJobs.length > 0) {
+      return "Reserved";
+    }
+    return "Available";
+  };
+
   const handleAddJob = async (job: DispatchJob) => {
-    setJobs((prev) => [job, ...prev]);
-    // Set assigned vehicle to Reserved / Port Queueing / In Transit based on dispatch status
-    const newTruckStatus: TruckVehicle["status"] =
-      job.deliveryStatus === "Port Queueing" || job.deliveryStatus === "Onboard RoRo" || job.deliveryStatus === "In Transit"
-        ? "In Transit"
-        : "Reserved";
+    const nextJobs = [job, ...jobs];
+    setJobs(nextJobs);
+
+    const assignedTruck = vehicles.find((v) => v.id === job.truckId);
+    const newTruckStatus = computeTruckStatusFromJobs(job.truckId, nextJobs, assignedTruck?.status);
 
     setVehicles((prev) =>
       prev.map((v) => (v.id === job.truckId ? { ...v, status: newTruckStatus } : v))
@@ -1864,30 +1895,27 @@ export default function App() {
   };
 
   const handleUpdateJob = async (updatedJob: DispatchJob) => {
-    setJobs((prev) =>
-      prev.map((j) => {
-        if (j.id === updatedJob.id) {
-          // If truck was changed, restore old truck to Available if it has no active jobs
-          if (j.truckId !== updatedJob.truckId) {
-            setVehicles((vPrev) =>
-              vPrev.map((v) => {
-                if (v.id === j.truckId) return { ...v, status: "Available" };
-                if (v.id === updatedJob.truckId) {
-                  const newTruckStatus: TruckVehicle["status"] =
-                    updatedJob.deliveryStatus === "Port Queueing" || updatedJob.deliveryStatus === "Onboard RoRo" || updatedJob.deliveryStatus === "In Transit"
-                      ? "In Transit"
-                      : "Reserved";
-                  return { ...v, status: newTruckStatus };
-                }
-                return v;
-              })
-            );
-          }
-          return updatedJob;
+    const existingJob = jobs.find((j) => j.id === updatedJob.id);
+    const nextJobs = jobs.map((j) => (j.id === updatedJob.id ? updatedJob : j));
+    setJobs(nextJobs);
+
+    if (existingJob) {
+      const affectedTruckIds = Array.from(new Set([existingJob.truckId, updatedJob.truckId].filter(Boolean)));
+      setVehicles((vPrev) =>
+        vPrev.map((v) =>
+          affectedTruckIds.includes(v.id)
+            ? { ...v, status: computeTruckStatusFromJobs(v.id, nextJobs, v.status) }
+            : v
+        )
+      );
+      if (db) {
+        for (const tId of affectedTruckIds) {
+          const truck = vehicles.find((v) => v.id === tId);
+          const nextStatus = computeTruckStatusFromJobs(tId, nextJobs, truck?.status);
+          db.execute("UPDATE neutruck.truck_vehicles SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2", [nextStatus, tId]).catch(console.error);
         }
-        return j;
-      })
-    );
+      }
+    }
 
     if (db) {
       try {
@@ -1964,11 +1992,9 @@ export default function App() {
     const targetJob = jobs.find((j) => j.id === id);
     if (!targetJob) return;
 
-    // Sync truck status bidirectionally
-    let newTruckStatus: TruckVehicle["status"] = "Available";
-    if (status === "Dispatched") newTruckStatus = "Reserved";
-    else if (status === "Port Queueing" || status === "Onboard RoRo" || status === "In Transit") newTruckStatus = "In Transit";
-    else if (status === "Delivered" || status === "Cancelled") newTruckStatus = "Available";
+    const nextJobs = jobs.map((j) => (j.id === id ? { ...j, deliveryStatus: status } : j));
+    const assignedTruck = vehicles.find((v) => v.id === targetJob.truckId);
+    const newTruckStatus = computeTruckStatusFromJobs(targetJob.truckId, nextJobs, assignedTruck?.status);
 
     setVehicles((vPrev) =>
       vPrev.map((v) => (v.id === targetJob.truckId ? { ...v, status: newTruckStatus } : v))
@@ -2044,13 +2070,18 @@ export default function App() {
 
   const handleDeleteJob = async (id: string) => {
     const jobToDelete = jobs.find((j) => j.id === id);
-    if (jobToDelete) {
-      // Restore vehicle to Available if it was assigned to this job and has no other active jobs
+    const remainingJobs = jobs.filter((j) => j.id !== id);
+    setJobs(remainingJobs);
+    if (jobToDelete && jobToDelete.truckId) {
+      const assignedTruck = vehicles.find((v) => v.id === jobToDelete.truckId);
+      const nextStatus = computeTruckStatusFromJobs(jobToDelete.truckId, remainingJobs, assignedTruck?.status);
       setVehicles((vPrev) =>
-        vPrev.map((v) => (v.id === jobToDelete.truckId ? { ...v, status: "Available" } : v))
+        vPrev.map((v) => (v.id === jobToDelete.truckId ? { ...v, status: nextStatus } : v))
       );
+      if (db) {
+        db.execute("UPDATE neutruck.truck_vehicles SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2", [nextStatus, jobToDelete.truckId]).catch(console.error);
+      }
     }
-    setJobs((prev) => prev.filter((j) => j.id !== id));
     if (db) {
       db.execute("DELETE FROM neutruck.dispatch_jobs WHERE id = $1", [id]).catch(console.error);
     }
