@@ -229,6 +229,16 @@ CREATE TABLE IF NOT EXISTS neutruck.roro_routes (
     default_ticket_fee NUMERIC(12, 2) DEFAULT 0
 );
 
+-- Pickup Origin Hubs
+CREATE TABLE IF NOT EXISTS neutruck.pickup_origins (
+    id VARCHAR(64) PRIMARY KEY,
+    hub_name VARCHAR(255) NOT NULL,
+    city_province VARCHAR(255) NOT NULL,
+    contact_person VARCHAR(255),
+    contact_phone VARCHAR(64),
+    notes TEXT
+);
+
 -- Dropoff Destination Hubs
 CREATE TABLE IF NOT EXISTS neutruck.dropoff_destinations (
     id VARCHAR(64) PRIMARY KEY,

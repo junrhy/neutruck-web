@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { DispatchJob, TruckVehicle, ClientShipper, RoroRoute, DropoffDestination, DriverProfile, HelperProfile } from "../types";
+import { DispatchJob, TruckVehicle, ClientShipper, RoroRoute, PickupOrigin, DropoffDestination, DriverProfile, HelperProfile } from "../types";
 import { sendWebhookEvent } from "../utils/webhook";
 import PrintableWaybillModal from "./PrintableWaybillModal";
 import CreateDispatchWizardModal from "./CreateDispatchWizardModal";
@@ -15,6 +15,7 @@ interface DispatchBoardPageProps {
   helpers?: HelperProfile[];
   clients: ClientShipper[];
   roroRoutes?: RoroRoute[];
+  origins?: PickupOrigin[];
   destinations?: DropoffDestination[];
   companyName: string;
   companyLogo?: string;
@@ -38,6 +39,7 @@ export default function DispatchBoardPage({
   helpers = [],
   clients,
   roroRoutes = [],
+  origins = [],
   destinations = [],
   companyName,
   companyLogo = "",
@@ -852,6 +854,7 @@ export default function DispatchBoardPage({
           helpers={helpers}
           clients={clients}
           roroRoutes={roroRoutes}
+          origins={origins}
           destinations={destinations}
           onClose={() => setShowAddForm(false)}
           onOpenClientsPage={onOpenClientsPage}
@@ -879,6 +882,7 @@ export default function DispatchBoardPage({
           helpers={helpers}
           clients={clients}
           roroRoutes={roroRoutes}
+          origins={origins}
           destinations={destinations}
           onClose={() => setEditingJob(null)}
           onOpenClientsPage={onOpenClientsPage}

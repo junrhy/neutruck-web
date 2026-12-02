@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DispatchJob, TruckVehicle, ClientShipper, RoroRoute, DropoffDestination, DropoffStop, DriverProfile, HelperProfile } from "../types";
+import { DispatchJob, TruckVehicle, ClientShipper, RoroRoute, PickupOrigin, DropoffDestination, DropoffStop, DriverProfile, HelperProfile } from "../types";
 
 import { StepClient } from "./wizard/StepClient";
 import { StepTruck } from "./wizard/StepTruck";
@@ -22,6 +22,7 @@ interface CreateDispatchWizardModalProps {
   helpers?: HelperProfile[];
   clients: ClientShipper[];
   roroRoutes?: RoroRoute[];
+  origins?: PickupOrigin[];
   destinations?: DropoffDestination[];
   onSubmit: (job: Omit<DispatchJob, "id"> & { id: string }) => Promise<void>;
   onSaveDraft?: (job: Omit<DispatchJob, "id"> & { id: string }) => Promise<void>;
@@ -39,6 +40,7 @@ export default function CreateDispatchWizardModal({
   helpers = [],
   clients,
   roroRoutes = [],
+  origins = [],
   destinations = [],
   onSubmit,
   onSaveDraft,
@@ -148,6 +150,7 @@ export default function CreateDispatchWizardModal({
 
   // Search filter states for Auto-Fill selectors
   const [clientSearch, setClientSearch] = useState("");
+  const [originSearch, setOriginSearch] = useState("");
   const [destinationSearch, setDestinationSearch] = useState("");
   const [roroSearch, setRoroSearch] = useState("");
 
@@ -655,9 +658,9 @@ export default function CreateDispatchWizardModal({
               <StepOrigin
                 pickupLocation={pickupLocation}
                 setPickupLocation={setPickupLocation}
-                destinations={destinations}
-                destinationSearch={destinationSearch}
-                setDestinationSearch={setDestinationSearch}
+                origins={origins}
+                originSearch={originSearch}
+                setOriginSearch={setOriginSearch}
               />
             )}
 

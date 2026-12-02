@@ -244,6 +244,15 @@ export interface RoroRoute {
   defaultTicketFee: number; // e.g. 7500
 }
 
+export interface PickupOrigin {
+  id: string; // e.g. "ORIG-101"
+  hubName: string; // e.g. "Cebu International Port Pier 4"
+  cityProvince: string; // e.g. "Cebu City, Cebu"
+  contactPerson?: string; // e.g. "Juan Santos"
+  contactPhone?: string; // e.g. "09171234567"
+  notes?: string; // e.g. "Gate 3 / Berth 2"
+}
+
 export interface DropoffDestination {
   id: string; // e.g. "DEST-101"
   hubName: string; // e.g. "Tubigon Commercial Warehouse Hub"

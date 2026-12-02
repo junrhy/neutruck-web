@@ -1,32 +1,32 @@
 import React from "react";
-import { DropoffDestination } from "../../types";
+import { PickupOrigin } from "../../types";
 
 interface StepOriginProps {
   pickupLocation: string;
   setPickupLocation: (val: string) => void;
-  destinations: DropoffDestination[];
-  destinationSearch: string;
-  setDestinationSearch: (val: string) => void;
-  onOpenDestinationsPage?: () => void;
+  origins: PickupOrigin[];
+  originSearch: string;
+  setOriginSearch: (val: string) => void;
+  onOpenOriginsPage?: () => void;
 }
 
 export const StepOrigin: React.FC<StepOriginProps> = ({
   pickupLocation,
   setPickupLocation,
-  destinations,
-  destinationSearch,
-  setDestinationSearch,
+  origins,
+  originSearch,
+  setOriginSearch,
 }) => {
-  const filteredDestinations = destinations.filter(
-    (d) =>
-      d.hubName.toLowerCase().includes(destinationSearch.toLowerCase()) ||
-      d.cityProvince.toLowerCase().includes(destinationSearch.toLowerCase()) ||
-      (d.receiverName && d.receiverName.toLowerCase().includes(destinationSearch.toLowerCase()))
+  const filteredOrigins = origins.filter(
+    (o) =>
+      o.hubName.toLowerCase().includes(originSearch.toLowerCase()) ||
+      o.cityProvince.toLowerCase().includes(originSearch.toLowerCase()) ||
+      (o.contactPerson && o.contactPerson.toLowerCase().includes(originSearch.toLowerCase()))
   );
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-      {destinations.length > 0 && (
+      {origins.length > 0 && (
         <div style={{ padding: "0.45rem 0.75rem", background: "rgba(255, 255, 255, 0.02)", border: "1px solid var(--border)", borderRadius: "6px", display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
           <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-dim)", whiteSpace: "nowrap" }}>
             ⚡ Auto Fill:
@@ -35,25 +35,25 @@ export const StepOrigin: React.FC<StepOriginProps> = ({
             type="text"
             className="form-input"
             style={{ width: "150px", fontSize: "0.78rem", padding: "0.35rem 0.6rem" }}
-            placeholder="🔍 Search hub/city..."
-            value={destinationSearch}
-            onChange={(e) => setDestinationSearch(e.target.value)}
+            placeholder="🔍 Search origin/city..."
+            value={originSearch}
+            onChange={(e) => setOriginSearch(e.target.value)}
           />
           <select
             className="form-select"
             style={{ flex: 1, minWidth: "200px", fontSize: "0.78rem", padding: "0.35rem 1.8rem 0.35rem 0.6rem" }}
             defaultValue=""
             onChange={(e) => {
-              const selected = destinations.find((d) => d.id === e.target.value);
+              const selected = origins.find((o) => o.id === e.target.value);
               if (selected) {
                 setPickupLocation(`${selected.hubName} (${selected.cityProvince})`);
               }
             }}
           >
-            <option value="" disabled>Select Saved Origin Hub ({filteredDestinations.length} found)...</option>
-            {filteredDestinations.map((d) => (
-              <option key={d.id} value={d.id}>
-                📍 {d.hubName} — {d.cityProvince}
+            <option value="" disabled>Select Saved Pickup Origin ({filteredOrigins.length} found)...</option>
+            {filteredOrigins.map((o) => (
+              <option key={o.id} value={o.id}>
+                📍 {o.hubName} — {o.cityProvince}
               </option>
             ))}
           </select>

@@ -12,6 +12,7 @@ export type Tab =
   | "helpers"
   | "clients"
   | "roro"
+  | "origins"
   | "destinations"
   | "waybills"
   | "maintenance"
@@ -59,7 +60,7 @@ export default function Header({
   const now = new Date();
   const dateStr = now.toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" });
 
-  const isOperationsActive = ["dispatch", "map", "fleet", "fuel", "inspection", "drivers", "helpers", "clients", "roro", "destinations"].includes(activeTab);
+  const isOperationsActive = ["dispatch", "map", "fleet", "fuel", "inspection", "drivers", "helpers", "clients", "roro", "origins", "destinations"].includes(activeTab);
   const isBillingActive = ["waybills", "maintenance"].includes(activeTab);
   const isAnalyticsActive = [
     "reports",
@@ -162,6 +163,11 @@ export default function Header({
                     {hasPermission("dispatch") && (
                       <button className={`dropdown-item ${activeTab === "roro" ? "active" : ""}`} onClick={() => handleSelectTab("roro")}>
                         <span className="menu-icon">⛴️</span> RoRo Ports &amp; Ferries
+                      </button>
+                    )}
+                    {hasPermission("dispatch") && (
+                      <button className={`dropdown-item ${activeTab === "origins" ? "active" : ""}`} onClick={() => handleSelectTab("origins")}>
+                        <span className="menu-icon">📍</span> Pickup Origins
                       </button>
                     )}
                     {hasPermission("dispatch") && (

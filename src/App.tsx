@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import Database from "@tauri-apps/plugin-sql";
-import { DispatchJob, TruckVehicle, WaybillReceipt, MaintenanceLog, FuelTopupLog, UnitInspectionLog, SMSLog, SMSRecipientTarget, ClientShipper, RoroPort, RoroRoute, DropoffDestination, DriverProfile, HelperProfile } from "./types";
+import { DispatchJob, TruckVehicle, WaybillReceipt, MaintenanceLog, FuelTopupLog, UnitInspectionLog, SMSLog, SMSRecipientTarget, ClientShipper, RoroPort, RoroRoute, PickupOrigin, DropoffDestination, DriverProfile, HelperProfile } from "./types";
 import Header, { Tab } from "./components/Header";
 import DispatchBoardPage from "./components/DispatchBoardPage";
 import FleetVehiclesPage from "./components/FleetVehiclesPage";
@@ -10,6 +10,7 @@ import DriversPage from "./components/DriversPage";
 import HelpersPage from "./components/HelpersPage";
 import ClientShippersPage from "./components/ClientShippersPage";
 import RoroManagementPage from "./components/RoroManagementPage";
+import PickupOriginsPage from "./components/PickupOriginsPage";
 import DropoffDestinationsPage from "./components/DropoffDestinationsPage";
 import WaybillsPage from "./components/WaybillsPage";
 import MaintenancePage from "./components/MaintenancePage";
@@ -131,6 +132,7 @@ export default function App() {
   const [clients, setClients] = useState<ClientShipper[]>([]);
   const [ports, setPorts] = useState<RoroPort[]>([]);
   const [routes, setRoutes] = useState<RoroRoute[]>([]);
+  const [origins, setOrigins] = useState<PickupOrigin[]>([]);
   const [destinations, setDestinations] = useState<DropoffDestination[]>([]);
   const [receipts, setReceipts] = useState<WaybillReceipt[]>([]);
   const [maintenanceLogs, setMaintenanceLogs] = useState<MaintenanceLog[]>([]);
@@ -1023,6 +1025,112 @@ export default function App() {
     }
   };
 
+  const handleAddOrigin = async (origin: Omit<PickupOrigin, "id">) => {
+    const newOrigin: PickupOrigin = {
+      ...origin,
+      id: getNextSequentialId("ORIG", origins, 101),
+    };
+    setOrigins((prev) => {
+      const updated = [newOrigin, ...prev];
+      localStorage.setItem("neutruck_pickup_origins", JSON.stringify(updated));
+      return updated;
+    });
+    if (db) {
+      try {
+        const dbPath = String((db as any).path || (db as any).connection?.url || "");
+        let isPg = dbPath.includes("postgres");
+        if (!isPg) {
+          try {
+            await db.select("SELECT 1 FROM neutruck.pickup_origins LIMIT 1");
+            isPg = true;
+          } catch (_) {
+            isPg = false;
+          }
+        }
+        const sql = isPg
+          ? `INSERT INTO neutruck.pickup_origins (id, hub_name, city_province, contact_person, contact_phone, notes)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (id) DO UPDATE SET hub_name = EXCLUDED.hub_name, city_province = EXCLUDED.city_province`
+          : `INSERT INTO pickup_origins (id, hub_name, city_province, contact_person, contact_phone, notes)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET hub_name = excluded.hub_name, city_province = excluded.city_province`;
+        await db.execute(sql, [
+          newOrigin.id,
+          newOrigin.hubName,
+          newOrigin.cityProvince,
+          newOrigin.contactPerson || null,
+          newOrigin.contactPhone || null,
+          newOrigin.notes || null,
+        ]);
+      } catch (err: any) {
+        console.error("[DB ERROR]: Failed to save pickup origin:", err);
+      }
+    }
+  };
+
+  const handleUpdateOrigin = async (updated: PickupOrigin) => {
+    setOrigins((prev) => {
+      const result = prev.map((o) => (o.id === updated.id ? updated : o));
+      localStorage.setItem("neutruck_pickup_origins", JSON.stringify(result));
+      return result;
+    });
+    if (db) {
+      try {
+        const dbPath = String((db as any).path || (db as any).connection?.url || "");
+        let isPg = dbPath.includes("postgres");
+        if (!isPg) {
+          try {
+            await db.select("SELECT 1 FROM neutruck.pickup_origins LIMIT 1");
+            isPg = true;
+          } catch (_) {
+            isPg = false;
+          }
+        }
+        const sql = isPg
+          ? `UPDATE neutruck.pickup_origins SET hub_name = $1, city_province = $2, contact_person = $3, contact_phone = $4, notes = $5 WHERE id = $6`
+          : `UPDATE pickup_origins SET hub_name = ?, city_province = ?, contact_person = ?, contact_phone = ?, notes = ? WHERE id = ?`;
+        await db.execute(sql, [
+          updated.hubName,
+          updated.cityProvince,
+          updated.contactPerson || null,
+          updated.contactPhone || null,
+          updated.notes || null,
+          updated.id,
+        ]);
+      } catch (err: any) {
+        console.error("[DB ERROR]: Failed to update pickup origin:", err);
+      }
+    }
+  };
+
+  const handleDeleteOrigin = async (id: string) => {
+    setOrigins((prev) => {
+      const updated = prev.filter((o) => o.id !== id);
+      localStorage.setItem("neutruck_pickup_origins", JSON.stringify(updated));
+      return updated;
+    });
+    if (db) {
+      try {
+        const dbPath = String((db as any).path || (db as any).connection?.url || "");
+        let isPg = dbPath.includes("postgres");
+        if (!isPg) {
+          try {
+            await db.select("SELECT 1 FROM neutruck.pickup_origins LIMIT 1");
+            isPg = true;
+          } catch (_) {
+            isPg = false;
+          }
+        }
+        const sql = isPg
+          ? "DELETE FROM neutruck.pickup_origins WHERE id = $1"
+          : "DELETE FROM pickup_origins WHERE id = ?";
+        await db.execute(sql, [id]);
+      } catch (err: any) {
+        console.error("[DB ERROR]: Failed to delete pickup origin:", err);
+      }
+    }
+  };
+
   const handleAddDestination = async (destination: Omit<DropoffDestination, "id">) => {
     const newDest: DropoffDestination = {
       ...destination,
@@ -1335,6 +1443,14 @@ export default function App() {
                 )`;
             await database.execute(createCompanyProfileSql).catch(console.warn);
             if (isPg) {
+              await database.execute(`CREATE TABLE IF NOT EXISTS neutruck.pickup_origins (
+                id VARCHAR(64) PRIMARY KEY,
+                hub_name VARCHAR(255) NOT NULL,
+                city_province VARCHAR(255) NOT NULL,
+                contact_person VARCHAR(255),
+                contact_phone VARCHAR(64),
+                notes TEXT
+              )`).catch(() => {});
               await database.execute("ALTER TABLE neutruck.driver_profiles ADD COLUMN IF NOT EXISTS basic_pay NUMERIC(12, 2) DEFAULT 0").catch(() => {});
               await database.execute("ALTER TABLE neutruck.helper_profiles ADD COLUMN IF NOT EXISTS basic_pay NUMERIC(12, 2) DEFAULT 0").catch(() => {});
               await database.execute("ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS driver_overtime_hours NUMERIC(8, 2) DEFAULT 0").catch(() => {});
@@ -1353,6 +1469,7 @@ export default function App() {
               dbClients,
               dbPorts,
               dbRoutes,
+              dbOrigins,
               dbDestinations,
               dbReceipts,
               dbMaintenance,
@@ -1368,6 +1485,7 @@ export default function App() {
               database.select<any[]>(`SELECT * FROM ${schemaPrefix}client_shippers ORDER BY company_name ASC`).catch(() => []),
               database.select<any[]>(`SELECT * FROM ${schemaPrefix}roro_ports ORDER BY id ASC`).catch(() => []),
               database.select<any[]>(`SELECT * FROM ${schemaPrefix}roro_routes ORDER BY id ASC`).catch(() => []),
+              database.select<any[]>(`SELECT * FROM ${schemaPrefix}pickup_origins ORDER BY id ASC`).catch(() => []),
               database.select<any[]>(`SELECT * FROM ${schemaPrefix}dropoff_destinations ORDER BY id ASC`).catch(() => []),
               database.select<any[]>(`SELECT * FROM ${schemaPrefix}waybill_receipts ORDER BY timestamp DESC`).catch(() => []),
               database.select<any[]>(`SELECT * FROM ${schemaPrefix}maintenance_logs ORDER BY service_date DESC`).catch(() => []),
@@ -1570,6 +1688,17 @@ export default function App() {
                 destinationPortName: r.destination_port_name,
                 shippingLine: r.shipping_line,
                 defaultTicketFee: Number(r.default_ticket_fee || 0),
+              })));
+            }
+
+            if (dbOrigins) {
+              setOrigins(dbOrigins.map((o) => ({
+                id: o.id,
+                hubName: o.hub_name,
+                cityProvince: o.city_province,
+                contactPerson: o.contact_person || "",
+                contactPhone: o.contact_phone || "",
+                notes: o.notes || "",
               })));
             }
 
@@ -2711,6 +2840,7 @@ export default function App() {
         helpers={helpers}
         clients={clients}
         routes={routes}
+        origins={origins}
         destinations={destinations}
         receipts={receipts}
         maintenanceLogs={maintenanceLogs}
@@ -2756,6 +2886,9 @@ export default function App() {
         handleAddRoute={handleAddRoute}
         handleUpdateRoute={handleUpdateRoute}
         handleDeleteRoute={handleDeleteRoute}
+        handleAddOrigin={handleAddOrigin}
+        handleUpdateOrigin={handleUpdateOrigin}
+        handleDeleteOrigin={handleDeleteOrigin}
         handleAddDestination={handleAddDestination}
         handleUpdateDestination={handleUpdateDestination}
         handleDeleteDestination={handleDeleteDestination}
@@ -2802,6 +2935,7 @@ function AppContent({
   helpers,
   clients,
   routes,
+  origins,
   destinations,
   receipts,
   maintenanceLogs,
@@ -2847,6 +2981,9 @@ function AppContent({
   handleAddRoute,
   handleUpdateRoute,
   handleDeleteRoute,
+  handleAddOrigin,
+  handleUpdateOrigin,
+  handleDeleteOrigin,
   handleAddDestination,
   handleUpdateDestination,
   handleDeleteDestination,
@@ -2917,6 +3054,7 @@ function AppContent({
                 helpers={helpers}
                 clients={clients}
                 roroRoutes={routes}
+                origins={origins}
                 destinations={destinations}
                 companyName={companyName}
                 companyLogo={companyLogo}
@@ -3034,6 +3172,15 @@ function AppContent({
                 onAddRoute={handleAddRoute}
                 onUpdateRoute={handleUpdateRoute}
                 onDeleteRoute={handleDeleteRoute}
+              />
+            )}
+            {activeTab === "origins" && (
+              <PickupOriginsPage
+                origins={origins}
+                jobs={jobs}
+                onAddOrigin={handleAddOrigin}
+                onUpdateOrigin={handleUpdateOrigin}
+                onDeleteOrigin={handleDeleteOrigin}
               />
             )}
             {activeTab === "destinations" && (

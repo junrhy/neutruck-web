@@ -107,6 +107,14 @@ if (databaseUrl) {
           created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
           details JSONB
         );
+        CREATE TABLE IF NOT EXISTS neutruck.pickup_origins (
+          id VARCHAR(64) PRIMARY KEY,
+          hub_name VARCHAR(255) NOT NULL,
+          city_province VARCHAR(255) NOT NULL,
+          contact_person VARCHAR(255),
+          contact_phone VARCHAR(64),
+          notes TEXT
+        );
         ALTER TABLE neutruck.users ADD COLUMN IF NOT EXISTS geofence_enabled BOOLEAN DEFAULT FALSE;
         ALTER TABLE neutruck.users ADD COLUMN IF NOT EXISTS allowed_latitude NUMERIC(10, 7);
         ALTER TABLE neutruck.users ADD COLUMN IF NOT EXISTS allowed_longitude NUMERIC(10, 7);
