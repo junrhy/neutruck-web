@@ -289,9 +289,14 @@ export const DispatchCard: React.FC<DispatchCardProps> = ({
                   <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                   <circle cx="12" cy="7" r="4"></circle>
                 </svg>
-                <div style={{ fontSize: "0.83rem", fontWeight: 700, color: "var(--text-main)", display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                <div style={{ fontSize: "0.83rem", fontWeight: 700, color: "var(--text-main)", display: "flex", alignItems: "center", gap: "0.3rem", flexWrap: "wrap" }}>
                   <span style={{ fontSize: "0.72rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700, letterSpacing: "0.03em" }}>Driver:</span>
                   <span>{j.driverName}</span>
+                  {(j.driverOvertimeHours || 0) > 0 && (
+                    <span className="badge badge-primary" style={{ fontSize: "0.66rem", padding: "0.1rem 0.35rem" }}>
+                      ⏱️ OT: {j.driverOvertimeHours}h
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -323,7 +328,7 @@ export const DispatchCard: React.FC<DispatchCardProps> = ({
               {/* Driver Assistant / Helper */}
               {j.helperName && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem", marginTop: "0.2rem", paddingTop: "0.35rem", borderTop: "1px dashed var(--border)" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text-dim)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
                       <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                       <circle cx="8.5" cy="7" r="4"></circle>
@@ -332,6 +337,11 @@ export const DispatchCard: React.FC<DispatchCardProps> = ({
                     </svg>
                     <span style={{ fontSize: "0.72rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700, letterSpacing: "0.03em" }}>Helper:</span>
                     <span style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--text-main)" }}>{j.helperName}</span>
+                    {(j.helperOvertimeHours || 0) > 0 && (
+                      <span className="badge badge-primary" style={{ fontSize: "0.66rem", padding: "0.1rem 0.35rem" }}>
+                        ⏱️ OT: {j.helperOvertimeHours}h
+                      </span>
+                    )}
                   </div>
                   {j.helperPhone && (
                     <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontFamily: "monospace", display: "flex", alignItems: "center", gap: "0.3rem", paddingLeft: "1.15rem" }}>
@@ -455,9 +465,9 @@ export const DispatchCard: React.FC<DispatchCardProps> = ({
                 Trip Expenses
               </div>
 
-              {/* Row 2: Driver Rate / Allowance */}
+              {/* Row 2: Driver Commission */}
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.76rem", paddingLeft: "0.4rem" }}>
-                <span style={{ color: "var(--text-muted)", fontWeight: 600 }}>Driver Rate / Allowance</span>
+                <span style={{ color: "var(--text-muted)", fontWeight: 600 }}>Driver Commission</span>
                 <span style={{ color: "var(--text-main)", fontWeight: 700 }}>
                   ₱{(j.driverRate || 0).toLocaleString()}
                 </span>

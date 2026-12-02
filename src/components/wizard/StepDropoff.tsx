@@ -20,6 +20,7 @@ export const StepDropoff: React.FC<StepDropoffProps> = ({
   destinationSearch,
   setDestinationSearch,
 }) => {
+  const enableRoroStep = localStorage.getItem("neutruck_enable_roro_step") !== "false";
   const filteredDestinations = destinations.filter(
     (d) =>
       d.hubName.toLowerCase().includes(destinationSearch.toLowerCase()) ||
@@ -189,37 +190,39 @@ export const StepDropoff: React.FC<StepDropoffProps> = ({
               </div>
 
               {/* Optional RoRo leg for this specific stop */}
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <input
-                  type="checkbox"
-                  id={`roro-check-${stop.id}`}
-                  checked={!!stop.roroLeg}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setDropoffStops((prev) =>
-                      prev.map((s) =>
-                        s.id === stop.id
-                          ? {
-                              ...s,
-                              roroLeg: checked
-                                ? {
-                                    id: `roro-leg-${Date.now()}`,
-                                    originPortName: "",
-                                    destinationPortName: "",
-                                    shippingLine: "",
-                                    ticketFee: 0,
-                                  }
-                                : undefined,
-                            }
-                          : s
-                      )
-                    );
-                  }}
-                />
-                <label htmlFor={`roro-check-${stop.id}`} style={{ fontSize: "0.78rem", cursor: "pointer", color: "var(--primary)" }}>
-                  🚢 Requires Inter-Island RoRo Ferry Passage Before This Stop
-                </label>
-              </div>
+              {(enableRoroStep || !!stop.roroLeg) && (
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <input
+                    type="checkbox"
+                    id={`roro-check-${stop.id}`}
+                    checked={!!stop.roroLeg}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setDropoffStops((prev) =>
+                        prev.map((s) =>
+                          s.id === stop.id
+                            ? {
+                                ...s,
+                                roroLeg: checked
+                                  ? {
+                                      id: `roro-leg-${Date.now()}`,
+                                      originPortName: "",
+                                      destinationPortName: "",
+                                      shippingLine: "",
+                                      ticketFee: 0,
+                                    }
+                                  : undefined,
+                              }
+                            : s
+                        )
+                      );
+                    }}
+                  />
+                  <label htmlFor={`roro-check-${stop.id}`} style={{ fontSize: "0.78rem", cursor: "pointer", color: "var(--primary)" }}>
+                    🚢 Requires Inter-Island RoRo Ferry Passage Before This Stop
+                  </label>
+                </div>
+              )}
 
               {stop.roroLeg && (
                 <div style={{ padding: "0.75rem", background: "rgba(0, 212, 255, 0.03)", borderRadius: "6px", border: "1px dashed var(--primary)", display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "0.75rem" }}>

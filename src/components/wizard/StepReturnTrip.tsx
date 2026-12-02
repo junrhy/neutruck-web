@@ -33,6 +33,8 @@ export const StepReturnTrip: React.FC<StepReturnTripProps> = ({
   returnRoroTicketFee,
   setReturnRoroTicketFee,
 }) => {
+  const enableRoroStep = localStorage.getItem("neutruck_enable_roro_step") !== "false";
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
       {/* Return Trip & Backhaul Section Toggle */}
@@ -133,15 +135,17 @@ export const StepReturnTrip: React.FC<StepReturnTripProps> = ({
                   onChange={(e) => setReturnFuelAllowance(e.target.value === "" ? "" : Number(e.target.value))}
                 />
               </div>
-              <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label">Return RoRo Ferry Budget (₱)</label>
-                <input
-                  type="number"
-                  className="form-input"
-                  value={returnRoroTicketFee}
-                  onChange={(e) => setReturnRoroTicketFee(e.target.value === "" ? "" : Number(e.target.value))}
-                />
-              </div>
+              {(enableRoroStep || Number(returnRoroTicketFee) > 0) && (
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">Return RoRo Ferry Budget (₱)</label>
+                  <input
+                    type="number"
+                    className="form-input"
+                    value={returnRoroTicketFee}
+                    onChange={(e) => setReturnRoroTicketFee(e.target.value === "" ? "" : Number(e.target.value))}
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>

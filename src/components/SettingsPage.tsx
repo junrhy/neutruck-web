@@ -123,6 +123,7 @@ export default function SettingsPage({
   } | null>(null);
 
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [, setWizardOptionsTick] = useState(0);
   const [_isLicensedAndPaid, setIsLicensedAndPaid] = useState<boolean>(true);
   const [_serverLicenseData, setServerLicenseData] = useState<{
     allow_db_settings?: boolean;
@@ -626,6 +627,7 @@ export default function SettingsPage({
                         checked={localStorage.getItem("neutruck_enable_inspection_step") !== "false"}
                         onChange={(e) => {
                           localStorage.setItem("neutruck_enable_inspection_step", e.target.checked ? "true" : "false");
+                          setWizardOptionsTick((t) => t + 1);
                           setSavedSuccess(true);
                           setTimeout(() => setSavedSuccess(false), 3000);
                         }}
@@ -669,6 +671,7 @@ export default function SettingsPage({
                         checked={localStorage.getItem("neutruck_enable_fuel_step") !== "false"}
                         onChange={(e) => {
                           localStorage.setItem("neutruck_enable_fuel_step", e.target.checked ? "true" : "false");
+                          setWizardOptionsTick((t) => t + 1);
                           setSavedSuccess(true);
                           setTimeout(() => setSavedSuccess(false), 3000);
                         }}
@@ -696,7 +699,51 @@ export default function SettingsPage({
                     </label>
                   </div>
 
-                  {/* Toggle 3: Return Trip */}
+                  {/* Toggle 3: RoRo Inter-Island */}
+                  <div style={{ padding: "0.85rem 1rem", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: "0.88rem", color: "var(--text-main)" }}>
+                        RoRo Inter-Island Step
+                      </div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-dim)", marginTop: "0.15rem" }}>
+                        Show RoRo ferry passage step during dispatch creation.
+                      </div>
+                    </div>
+                    <label style={{ position: "relative", display: "inline-block", width: "44px", height: "24px", cursor: "pointer", marginLeft: "1rem", flexShrink: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={localStorage.getItem("neutruck_enable_roro_step") !== "false"}
+                        onChange={(e) => {
+                          localStorage.setItem("neutruck_enable_roro_step", e.target.checked ? "true" : "false");
+                          setWizardOptionsTick((t) => t + 1);
+                          setSavedSuccess(true);
+                          setTimeout(() => setSavedSuccess(false), 3000);
+                        }}
+                        style={{ opacity: 0, width: 0, height: 0 }}
+                      />
+                      <span style={{
+                        position: "absolute",
+                        top: 0, left: 0, right: 0, bottom: 0,
+                        backgroundColor: localStorage.getItem("neutruck_enable_roro_step") !== "false" ? "var(--primary)" : "rgba(255,255,255,0.2)",
+                        borderRadius: "24px",
+                        transition: "0.2s"
+                      }}>
+                        <span style={{
+                          position: "absolute",
+                          content: '""',
+                          height: "18px",
+                          width: "18px",
+                          left: localStorage.getItem("neutruck_enable_roro_step") !== "false" ? "22px" : "3px",
+                          bottom: "3px",
+                          backgroundColor: "white",
+                          borderRadius: "50%",
+                          transition: "0.2s"
+                        }} />
+                      </span>
+                    </label>
+                  </div>
+
+                  {/* Toggle 4: Return Trip */}
                   <div style={{ padding: "0.85rem 1rem", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                     <div>
                       <div style={{ fontWeight: 600, fontSize: "0.88rem", color: "var(--text-main)" }}>
@@ -712,6 +759,7 @@ export default function SettingsPage({
                         checked={localStorage.getItem("neutruck_enable_return_trip_step") !== "false"}
                         onChange={(e) => {
                           localStorage.setItem("neutruck_enable_return_trip_step", e.target.checked ? "true" : "false");
+                          setWizardOptionsTick((t) => t + 1);
                           setSavedSuccess(true);
                           setTimeout(() => setSavedSuccess(false), 3000);
                         }}
@@ -755,6 +803,7 @@ export default function SettingsPage({
                         checked={localStorage.getItem("neutruck_show_cargo_weight") !== "false"}
                         onChange={(e) => {
                           localStorage.setItem("neutruck_show_cargo_weight", e.target.checked ? "true" : "false");
+                          setWizardOptionsTick((t) => t + 1);
                           setSavedSuccess(true);
                           setTimeout(() => setSavedSuccess(false), 3000);
                         }}
@@ -798,6 +847,7 @@ export default function SettingsPage({
                         checked={localStorage.getItem("neutruck_show_billing_terms") !== "false"}
                         onChange={(e) => {
                           localStorage.setItem("neutruck_show_billing_terms", e.target.checked ? "true" : "false");
+                          setWizardOptionsTick((t) => t + 1);
                           setSavedSuccess(true);
                           setTimeout(() => setSavedSuccess(false), 3000);
                         }}

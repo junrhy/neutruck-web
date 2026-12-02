@@ -13,12 +13,16 @@ interface StepTruckProps {
   setSelectedDriverPhone: (val: string) => void;
   driverRate: number | string;
   setDriverRate: (val: number | string) => void;
+  driverOvertimeHours: number | string;
+  setDriverOvertimeHours: (val: number | string) => void;
   helperName: string;
   setHelperName: (val: string) => void;
   helperPhone: string;
   setHelperPhone: (val: string) => void;
   helperCommission: number | string;
   setHelperCommission: (val: number | string) => void;
+  helperOvertimeHours: number | string;
+  setHelperOvertimeHours: (val: number | string) => void;
   initialJobTruckId?: string;
 }
 
@@ -34,12 +38,16 @@ export const StepTruck: React.FC<StepTruckProps> = ({
   setSelectedDriverPhone,
   driverRate,
   setDriverRate,
+  driverOvertimeHours,
+  setDriverOvertimeHours,
   helperName,
   setHelperName,
   helperPhone,
   setHelperPhone,
   helperCommission,
   setHelperCommission,
+  helperOvertimeHours,
+  setHelperOvertimeHours,
   initialJobTruckId,
 }) => {
   const activeVehicles = vehicles.filter(
@@ -118,7 +126,7 @@ export const StepTruck: React.FC<StepTruckProps> = ({
           )}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "1.25rem" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.25rem" }}>
           <div className="form-group">
             <label className="form-label">Assigned Driver Name *</label>
             <input
@@ -149,6 +157,19 @@ export const StepTruck: React.FC<StepTruckProps> = ({
               placeholder="e.g. 1500"
               value={driverRate}
               onChange={(e) => setDriverRate(e.target.value === "" ? "" : Number(e.target.value))}
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Driver Overtime (Hours)</label>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              className="form-input"
+              placeholder="e.g. 2"
+              value={driverOvertimeHours}
+              onChange={(e) => setDriverOvertimeHours(e.target.value === "" ? "" : Number(e.target.value))}
             />
           </div>
         </div>
@@ -184,7 +205,7 @@ export const StepTruck: React.FC<StepTruckProps> = ({
           )}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "1.25rem" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.25rem" }}>
           <div className="form-group">
             <label className="form-label">Helper Name</label>
             <input
@@ -215,6 +236,19 @@ export const StepTruck: React.FC<StepTruckProps> = ({
               placeholder="e.g. 500"
               value={helperCommission}
               onChange={(e) => setHelperCommission(e.target.value === "" ? "" : Number(e.target.value))}
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Helper Overtime (Hours)</label>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              className="form-input"
+              placeholder="e.g. 2"
+              value={helperOvertimeHours}
+              onChange={(e) => setHelperOvertimeHours(e.target.value === "" ? "" : Number(e.target.value))}
             />
           </div>
         </div>

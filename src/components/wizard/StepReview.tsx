@@ -20,7 +20,9 @@ interface StepReviewProps {
   loadStatus?: "Loaded" | "Empty";
   fuelAllowance: number | string;
   driverRate: number | string;
+  driverOvertimeHours?: number | string;
   helperCommission: number | string;
+  helperOvertimeHours?: number | string;
   containerNumber: string;
   trailerNumber: string;
   sealNumber: string;
@@ -62,7 +64,9 @@ export const StepReview: React.FC<StepReviewProps> = ({
   loadStatus,
   fuelAllowance,
   driverRate,
+  driverOvertimeHours,
   helperCommission,
+  helperOvertimeHours,
   containerNumber,
   trailerNumber,
   sealNumber,
@@ -246,12 +250,22 @@ export const StepReview: React.FC<StepReviewProps> = ({
           <div>
             <span style={{ color: "var(--text-dim)", display: "block", fontSize: "0.75rem" }}>DRIVER COMMISSION</span>
             <strong>₱{Number(driverRate || 0).toLocaleString()}</strong>
+            {(Number(driverOvertimeHours) || 0) > 0 && (
+              <div style={{ fontSize: "0.74rem", color: "var(--primary)", fontWeight: 600, marginTop: "0.1rem" }}>
+                ⏱️ Overtime: {Number(driverOvertimeHours)} hr{Number(driverOvertimeHours) === 1 ? "" : "s"}
+              </div>
+            )}
           </div>
 
-          {(Number(helperCommission) || 0) > 0 && (
+          {((Number(helperCommission) || 0) > 0 || (Number(helperOvertimeHours) || 0) > 0) && (
             <div>
               <span style={{ color: "var(--text-dim)", display: "block", fontSize: "0.75rem" }}>HELPER COMMISSION</span>
-              <strong>₱{Number(helperCommission).toLocaleString()}</strong>
+              <strong>₱{Number(helperCommission || 0).toLocaleString()}</strong>
+              {(Number(helperOvertimeHours) || 0) > 0 && (
+                <div style={{ fontSize: "0.74rem", color: "var(--primary)", fontWeight: 600, marginTop: "0.1rem" }}>
+                  ⏱️ Overtime: {Number(helperOvertimeHours)} hr{Number(helperOvertimeHours) === 1 ? "" : "s"}
+                </div>
+              )}
             </div>
           )}
           {(containerNumber || trailerNumber || sealNumber) && (

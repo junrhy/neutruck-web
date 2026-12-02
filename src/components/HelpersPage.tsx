@@ -24,6 +24,7 @@ export default function HelpersPage({
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [basicPay, setBasicPay] = useState<number | "">("");
   const [licenseNumber, setLicenseNumber] = useState("");
   const [licenseRestriction, setLicenseRestriction] = useState("");
   const [spouseName, setSpouseName] = useState("");
@@ -48,6 +49,7 @@ export default function HelpersPage({
     setEditingHelper(null);
     setName("");
     setPhone("");
+    setBasicPay("");
     setLicenseNumber("");
     setLicenseRestriction("");
     setSpouseName("");
@@ -64,6 +66,7 @@ export default function HelpersPage({
     setEditingHelper(h);
     setName(h.name);
     setPhone(h.phone);
+    setBasicPay(h.basicPay !== undefined && h.basicPay > 0 ? h.basicPay : "");
     setLicenseNumber(h.licenseNumber || "");
     setLicenseRestriction(h.licenseRestriction || "");
     setSpouseName(h.spouseName || "");
@@ -87,12 +90,17 @@ export default function HelpersPage({
       showAlert("Please enter helper name and contact phone number.", "Validation Required", "warning");
       return;
     }
+    if (basicPay === "" || isNaN(Number(basicPay)) || Number(basicPay) <= 0) {
+      showAlert("Please enter a valid Basic Pay amount greater than ₱0.", "Validation Required", "warning");
+      return;
+    }
 
     if (editingHelper) {
       await onUpdateHelper({
         ...editingHelper,
         name: name.trim(),
         phone: phone.trim(),
+        basicPay: Number(basicPay),
         licenseNumber: licenseNumber.trim() || undefined,
         licenseRestriction: licenseRestriction.trim() || undefined,
         spouseName: spouseName.trim() || undefined,
@@ -107,6 +115,7 @@ export default function HelpersPage({
       await onAddHelper({
         name: name.trim(),
         phone: phone.trim(),
+        basicPay: Number(basicPay),
         licenseNumber: licenseNumber.trim() || undefined,
         licenseRestriction: licenseRestriction.trim() || undefined,
         spouseName: spouseName.trim() || undefined,
@@ -182,6 +191,20 @@ export default function HelpersPage({
                   placeholder="e.g. 09179998877"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Basic Pay (₱) *</label>
+                <input
+                  type="number"
+                  required
+                  min="0.01"
+                  step="0.01"
+                  className="form-input"
+                  placeholder="e.g. 10000"
+                  value={basicPay}
+                  onChange={(e) => setBasicPay(e.target.value === "" ? "" : Number(e.target.value))}
                 />
               </div>
 
@@ -275,7 +298,7 @@ export default function HelpersPage({
                 />
               </div>
 
-              <div className="form-group" style={{ gridColumn: "span 2" }}>
+              <div className="form-group">
                 <label className="form-label">Home Address</label>
                 <input
                   type="text"
@@ -317,6 +340,7 @@ export default function HelpersPage({
               <th>Helper ID</th>
               <th>Full Name</th>
               <th>Contact Number</th>
+              <th>Basic Pay</th>
               <th>LTO License / ID</th>
               <th>Spouse Name</th>
               <th>Emergency Contact</th>
@@ -328,7 +352,7 @@ export default function HelpersPage({
           <tbody>
             {filteredHelpers.length === 0 ? (
               <tr>
-                <td colSpan={9} style={{ textAlign: "center", padding: "2rem", color: "var(--text-muted)" }}>
+                <td colSpan={10} style={{ textAlign: "center", padding: "2rem", color: "var(--text-muted)" }}>
                   No truck helpers found in roster directory.
                 </td>
               </tr>
@@ -338,6 +362,11 @@ export default function HelpersPage({
                   <td style={{ fontFamily: "monospace", fontWeight: 700 }}>{h.id}</td>
                   <td style={{ fontWeight: 700, fontSize: "0.95rem" }}>🧑‍🔧 {h.name}</td>
                   <td style={{ fontFamily: "monospace" }}>{h.phone}</td>
+                  <td style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--success)" }}>
+                    {h.basicPay && h.basicPay > 0
+                      ? `₱${Number(h.basicPay).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                      : "—"}
+                  </td>
                   <td>
                     <div style={{ fontFamily: "monospace", fontWeight: 600 }}>{h.licenseNumber || "—"}</div>
                     {h.licenseRestriction && (

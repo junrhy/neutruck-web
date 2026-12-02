@@ -24,6 +24,7 @@ export default function DriversPage({
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [basicPay, setBasicPay] = useState<number | "">("");
   const [licenseNumber, setLicenseNumber] = useState("");
   const [licenseRestriction, setLicenseRestriction] = useState("Code 8 / Heavy Vehicle");
   const [spouseName, setSpouseName] = useState("");
@@ -48,6 +49,7 @@ export default function DriversPage({
     setEditingDriver(null);
     setName("");
     setPhone("");
+    setBasicPay("");
     setLicenseNumber("");
     setLicenseRestriction("Code 8 / Heavy Vehicle");
     setSpouseName("");
@@ -64,6 +66,7 @@ export default function DriversPage({
     setEditingDriver(d);
     setName(d.name);
     setPhone(d.phone);
+    setBasicPay(d.basicPay !== undefined && d.basicPay > 0 ? d.basicPay : "");
     setLicenseNumber(d.licenseNumber || "");
     setLicenseRestriction(d.licenseRestriction || "Code 8 / Heavy Vehicle");
     setSpouseName(d.spouseName || "");
@@ -87,12 +90,17 @@ export default function DriversPage({
       showAlert("Please enter driver name and contact phone number.", "Validation Required", "warning");
       return;
     }
+    if (basicPay === "" || isNaN(Number(basicPay)) || Number(basicPay) <= 0) {
+      showAlert("Please enter a valid Basic Pay amount greater than ₱0.", "Validation Required", "warning");
+      return;
+    }
 
     if (editingDriver) {
       await onUpdateDriver({
         ...editingDriver,
         name: name.trim(),
         phone: phone.trim(),
+        basicPay: Number(basicPay),
         licenseNumber: licenseNumber.trim() || undefined,
         licenseRestriction: licenseRestriction.trim() || undefined,
         spouseName: spouseName.trim() || undefined,
@@ -107,6 +115,7 @@ export default function DriversPage({
       await onAddDriver({
         name: name.trim(),
         phone: phone.trim(),
+        basicPay: Number(basicPay),
         licenseNumber: licenseNumber.trim() || undefined,
         licenseRestriction: licenseRestriction.trim() || undefined,
         spouseName: spouseName.trim() || undefined,
@@ -182,6 +191,20 @@ export default function DriversPage({
                   placeholder="e.g. 09189876543"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Basic Pay (₱) *</label>
+                <input
+                  type="number"
+                  required
+                  min="0.01"
+                  step="0.01"
+                  className="form-input"
+                  placeholder="e.g. 15000"
+                  value={basicPay}
+                  onChange={(e) => setBasicPay(e.target.value === "" ? "" : Number(e.target.value))}
                 />
               </div>
 
@@ -275,7 +298,7 @@ export default function DriversPage({
                 />
               </div>
 
-              <div className="form-group" style={{ gridColumn: "span 2" }}>
+              <div className="form-group">
                 <label className="form-label">Home Address</label>
                 <input
                   type="text"
@@ -317,6 +340,7 @@ export default function DriversPage({
               <th>Driver ID</th>
               <th>Full Name</th>
               <th>Contact Number</th>
+              <th>Basic Pay</th>
               <th>LTO License / Restriction</th>
               <th>Spouse Name</th>
               <th>Emergency Contact</th>
@@ -328,7 +352,7 @@ export default function DriversPage({
           <tbody>
             {filteredDrivers.length === 0 ? (
               <tr>
-                <td colSpan={9} style={{ textAlign: "center", padding: "2rem", color: "var(--text-muted)" }}>
+                <td colSpan={10} style={{ textAlign: "center", padding: "2rem", color: "var(--text-muted)" }}>
                   No drivers found in roster directory.
                 </td>
               </tr>
@@ -338,6 +362,11 @@ export default function DriversPage({
                   <td style={{ fontFamily: "monospace", fontWeight: 700 }}>{d.id}</td>
                   <td style={{ fontWeight: 700, fontSize: "0.95rem" }}>👨‍✈️ {d.name}</td>
                   <td style={{ fontFamily: "monospace" }}>{d.phone}</td>
+                  <td style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--success)" }}>
+                    {d.basicPay && d.basicPay > 0
+                      ? `₱${Number(d.basicPay).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                      : "—"}
+                  </td>
                   <td>
                     <div style={{ fontFamily: "monospace", fontWeight: 600 }}>{d.licenseNumber || "—"}</div>
                     {d.licenseRestriction && (

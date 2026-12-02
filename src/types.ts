@@ -2,6 +2,7 @@ export interface DriverProfile {
   id: string; // e.g. "DRV-101"
   name: string; // e.g. "Mario Santos"
   phone: string; // e.g. "09171234567"
+  basicPay?: number; // Required Basic Pay amount (₱)
   licenseNumber?: string; // e.g. "N01-12-345678"
   licenseRestriction?: string; // e.g. "Code 8 / Heavy Vehicle"
   spouseName?: string; // Wife / Spouse Name
@@ -17,6 +18,7 @@ export interface HelperProfile {
   id: string; // e.g. "HLP-101"
   name: string; // Helper Full Name
   phone: string; // Contact Number
+  basicPay?: number; // Required Basic Pay amount (₱)
   licenseNumber?: string; // License / ID Number
   licenseRestriction?: string; // Restriction / Skill Code
   spouseName?: string; // Wife / Spouse Name
@@ -82,9 +84,11 @@ export interface DispatchJob {
   truckPlate: string;
   driverName: string;
   driverPhone?: string; // e.g. "09171234567"
+  driverOvertimeHours?: number; // Driver overtime in hours
   helperName?: string; // Driver Assistant / Truck Helper
   helperPhone?: string;
   helperCommission?: number; // Helper commission amount
+  helperOvertimeHours?: number; // Helper overtime in hours
   dispatchDate: string;
   deliveryStatus: "Draft" | "Pending" | "Dispatched" | "Port Queueing" | "Onboard RoRo" | "In Transit" | "Delivered" | "Returning / En Route Garage" | "Cancelled";
   freightFee: number;

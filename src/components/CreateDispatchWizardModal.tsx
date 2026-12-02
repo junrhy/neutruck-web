@@ -65,9 +65,11 @@ export default function CreateDispatchWizardModal({
   const [selectedTruckId, setSelectedTruckId] = useState(initialJob?.truckId || "");
   const [selectedDriverName, setSelectedDriverName] = useState(initialJob?.driverName || "");
   const [selectedDriverPhone, setSelectedDriverPhone] = useState(initialJob?.driverPhone || "");
+  const [driverOvertimeHours, setDriverOvertimeHours] = useState<number | string>(initialJob?.driverOvertimeHours ?? "");
   const [helperName, setHelperName] = useState(initialJob?.helperName || "");
   const [helperPhone, setHelperPhone] = useState(initialJob?.helperPhone || "");
   const [helperCommission, setHelperCommission] = useState<number | string>(initialJob?.helperCommission ?? 0);
+  const [helperOvertimeHours, setHelperOvertimeHours] = useState<number | string>(initialJob?.helperOvertimeHours ?? "");
   const [freightFee, setFreightFee] = useState<number | string>(initialJob?.freightFee ?? 0);
   const [freightBillingTerms, setFreightBillingTerms] = useState<"Per Metric Ton (W.MT)" | "Revenue Ton (W/M.MT)" | "Liner Terms / Discharge (L.D)" | "Free In / Liner Out (FLT)" | "Free In and Out (FIO)" | "FIOST" | "Per Trip Flat Rate" | "">(
     initialJob?.freightBillingTerms || ""
@@ -228,6 +230,7 @@ export default function CreateDispatchWizardModal({
 
   const enableInspectionStep = localStorage.getItem("neutruck_enable_inspection_step") !== "false";
   const enableFuelStep = localStorage.getItem("neutruck_enable_fuel_step") !== "false";
+  const enableRoroStep = localStorage.getItem("neutruck_enable_roro_step") !== "false";
   const enableReturnTripStep = localStorage.getItem("neutruck_enable_return_trip_step") !== "false";
 
   const allSteps = [
@@ -239,7 +242,7 @@ export default function CreateDispatchWizardModal({
     { num: 6, title: "Origin Pickup", badge: "Loading" },
     { num: 7, title: "Destination Dropoff", badge: "Routing" },
     { num: 8, title: "Cargo & Rates", badge: "Freight" },
-    { num: 9, title: "RoRo Inter-Island", badge: "Ferry" },
+    ...(enableRoroStep ? [{ num: 9, title: "RoRo Inter-Island", badge: "Ferry" }] : []),
     ...(enableReturnTripStep ? [{ num: 10, title: "Return Trip", badge: "Backhaul" }] : []),
     { num: 11, title: "Review & Issue", badge: "Confirm" },
   ];
@@ -291,9 +294,11 @@ export default function CreateDispatchWizardModal({
       truckPlate: resolvedTruckPlate,
       driverName: selectedDriverName,
       driverPhone: selectedDriverPhone,
+      driverOvertimeHours: Number(driverOvertimeHours) || 0,
       helperName: helperName || undefined,
       helperPhone: helperPhone || undefined,
       helperCommission: Number(helperCommission) || 0,
+      helperOvertimeHours: Number(helperOvertimeHours) || 0,
       dispatchDate: dispatchDate || getAppNowString(),
       deliveryStatus: initialJob?.deliveryStatus || "Pending",
       freightFee: Number(freightFee) || 0,
@@ -360,9 +365,11 @@ export default function CreateDispatchWizardModal({
       truckPlate: resolvedTruckPlate,
       driverName: selectedDriverName || "Unassigned Driver",
       driverPhone: selectedDriverPhone,
+      driverOvertimeHours: Number(driverOvertimeHours) || 0,
       helperName: helperName || undefined,
       helperPhone: helperPhone || undefined,
       helperCommission: Number(helperCommission) || 0,
+      helperOvertimeHours: Number(helperOvertimeHours) || 0,
       dispatchDate: dispatchDate || getAppNowString(),
       deliveryStatus: "Draft",
       freightFee: Number(freightFee) || 0,
@@ -562,12 +569,16 @@ export default function CreateDispatchWizardModal({
                 setSelectedDriverPhone={setSelectedDriverPhone}
                 driverRate={driverRate}
                 setDriverRate={setDriverRate}
+                driverOvertimeHours={driverOvertimeHours}
+                setDriverOvertimeHours={setDriverOvertimeHours}
                 helperName={helperName}
                 setHelperName={setHelperName}
                 helperPhone={helperPhone}
                 setHelperPhone={setHelperPhone}
                 helperCommission={helperCommission}
                 setHelperCommission={setHelperCommission}
+                helperOvertimeHours={helperOvertimeHours}
+                setHelperOvertimeHours={setHelperOvertimeHours}
                 vehicles={vehicles}
                 drivers={drivers}
                 helpers={helpers}
@@ -732,7 +743,9 @@ export default function CreateDispatchWizardModal({
                 loadStatus={loadStatus}
                 fuelAllowance={fuelAllowance}
                 driverRate={driverRate}
+                driverOvertimeHours={driverOvertimeHours}
                 helperCommission={helperCommission}
+                helperOvertimeHours={helperOvertimeHours}
                 containerNumber={containerNumber}
                 trailerNumber={trailerNumber}
                 sealNumber={sealNumber}

@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS neutruck.driver_profiles (
     id VARCHAR(64) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     phone VARCHAR(64) NOT NULL,
+    basic_pay NUMERIC(12, 2) NOT NULL DEFAULT 0,
     license_number VARCHAR(64),
     license_restriction VARCHAR(128),
     spouse_name VARCHAR(255),
@@ -39,6 +40,7 @@ CREATE TABLE IF NOT EXISTS neutruck.helper_profiles (
     id VARCHAR(64) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     phone VARCHAR(64) NOT NULL,
+    basic_pay NUMERIC(12, 2) NOT NULL DEFAULT 0,
     license_number VARCHAR(64),
     license_restriction VARCHAR(128),
     spouse_name VARCHAR(255),
@@ -92,9 +94,11 @@ CREATE TABLE IF NOT EXISTS neutruck.dispatch_jobs (
     truck_plate VARCHAR(64) NOT NULL,
     driver_name VARCHAR(255) NOT NULL,
     driver_phone VARCHAR(64),
+    driver_overtime_hours NUMERIC(8, 2) DEFAULT 0,
     helper_name VARCHAR(255),
     helper_phone VARCHAR(64),
     helper_commission NUMERIC(12, 2) DEFAULT 0,
+    helper_overtime_hours NUMERIC(8, 2) DEFAULT 0,
     dispatch_date VARCHAR(64) NOT NULL,
     delivery_status VARCHAR(64) DEFAULT 'Pending',
     freight_fee NUMERIC(12, 2) DEFAULT 0,
@@ -409,6 +413,10 @@ ALTER TABLE neutruck.users ADD COLUMN IF NOT EXISTS allowed_radius_meters INTEGE
 ALTER TABLE neutruck.users ADD COLUMN IF NOT EXISTS geofence_label VARCHAR(255);
 ALTER TABLE neutruck.users ADD COLUMN IF NOT EXISTS allowed_geofences JSONB;
 ALTER TABLE neutruck.unit_inspection_logs ADD COLUMN IF NOT EXISTS fuel_liters NUMERIC(10, 2);
+ALTER TABLE neutruck.driver_profiles ADD COLUMN IF NOT EXISTS basic_pay NUMERIC(12, 2) DEFAULT 0;
+ALTER TABLE neutruck.helper_profiles ADD COLUMN IF NOT EXISTS basic_pay NUMERIC(12, 2) DEFAULT 0;
+ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS driver_overtime_hours NUMERIC(8, 2) DEFAULT 0;
+ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS helper_overtime_hours NUMERIC(8, 2) DEFAULT 0;
 
 -- IP Access Whitelist & System Security Settings
 CREATE TABLE IF NOT EXISTS neutruck.allowed_ips (

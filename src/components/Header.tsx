@@ -300,7 +300,7 @@ export default function Header({
                       )}
                       {hasPermission("reports") && (
                         <button className={`dropdown-item ${activeTab === "report-birada-payroll" ? "active" : ""}`} onClick={() => handleSelectTab("report-birada-payroll")}>
-                          <span className="menu-icon">💵</span> Driver &amp; Helper Birada Report
+                          <span className="menu-icon">💵</span> Driver &amp; Helper Payroll Report
                         </button>
                       )}
                       {hasPermission("reports") && (

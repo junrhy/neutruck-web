@@ -113,6 +113,10 @@ if (databaseUrl) {
         ALTER TABLE neutruck.users ADD COLUMN IF NOT EXISTS allowed_radius_meters INTEGER DEFAULT 1000;
         ALTER TABLE neutruck.users ADD COLUMN IF NOT EXISTS geofence_label VARCHAR(255);
         ALTER TABLE neutruck.users ADD COLUMN IF NOT EXISTS allowed_geofences JSONB;
+        ALTER TABLE neutruck.driver_profiles ADD COLUMN IF NOT EXISTS basic_pay NUMERIC(12, 2) DEFAULT 0;
+        ALTER TABLE neutruck.helper_profiles ADD COLUMN IF NOT EXISTS basic_pay NUMERIC(12, 2) DEFAULT 0;
+        ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS driver_overtime_hours NUMERIC(8, 2) DEFAULT 0;
+        ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS helper_overtime_hours NUMERIC(8, 2) DEFAULT 0;
       `).catch((e) => console.warn("⚠️ [Security Tables Setup Warning]", e.message));
     })
     .catch((err) => {

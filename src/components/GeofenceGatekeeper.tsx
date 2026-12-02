@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { User } from "../types";
 import UnauthorizedGeofenceScreen from "./UnauthorizedGeofenceScreen";
 
@@ -56,8 +56,12 @@ export default function GeofenceGatekeeper({
   const [currentLng, setCurrentLng] = useState<number | null>(null);
   const [distanceMeters, setDistanceMeters] = useState<number | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
+  const hasVerifiedRef = useRef(false);
 
-  const verifyLocation = useCallback(() => {
+  // `silent` re-checks (periodic / permission change) must NOT flip `checking`,
+  // otherwise the full-screen loader replaces `children` and unmounts the whole
+  // app (closing any open dialog/form and losing its state).
+  const verifyLocation = useCallback((silent: boolean = false) => {
     if (!isEnforced || hasBypass) {
       setIsAllowed(true);
       setChecking(false);
@@ -71,8 +75,10 @@ export default function GeofenceGatekeeper({
       return;
     }
 
-    setChecking(true);
-    setGeoError(null);
+    if (!silent) {
+      setChecking(true);
+      setGeoError(null);
+    }
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
@@ -100,6 +106,7 @@ export default function GeofenceGatekeeper({
           );
         }
         setChecking(false);
+        hasVerifiedRef.current = true;
       },
       (error) => {
         let msg = "Failed to determine device location.";
@@ -127,7 +134,7 @@ export default function GeofenceGatekeeper({
   }, [isEnforced, hasBypass, user]);
 
   useEffect(() => {
-    verifyLocation();
+    verifyLocation(hasVerifiedRef.current);
     if (!isEnforced || hasBypass) return;
 
     // Listen in real-time if the user unblocks location permissions in their browser settings
@@ -139,14 +146,14 @@ export default function GeofenceGatekeeper({
           permStatusObj = status;
           permStatusObj.onchange = () => {
             // Automatically re-verify location the instant user flips permission in URL bar
-            verifyLocation();
+            verifyLocation(true);
           };
         })
         .catch(() => {});
     }
 
     // Periodic background check every 3 minutes
-    const interval = setInterval(verifyLocation, 180000);
+    const interval = setInterval(() => verifyLocation(true), 180000);
     return () => {
       clearInterval(interval);
       if (permStatusObj) {
@@ -203,7 +210,7 @@ export default function GeofenceGatekeeper({
         currentLng={currentLng}
         distanceMeters={distanceMeters}
         geoError={geoError}
-        onRetry={verifyLocation}
+        onRetry={() => verifyLocation(false)}
         onBypass={handleAdminBypass}
         onLogout={onLogout}
       />

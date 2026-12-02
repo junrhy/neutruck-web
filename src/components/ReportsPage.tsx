@@ -1,4 +1,4 @@
-import { DispatchJob, TruckVehicle, WaybillReceipt, MaintenanceLog, ClientShipper, FuelTopupLog, UnitInspectionLog } from "../types";
+import { DispatchJob, TruckVehicle, DriverProfile, HelperProfile, WaybillReceipt, MaintenanceLog, ClientShipper, FuelTopupLog, UnitInspectionLog } from "../types";
 import { DailyTripReport } from "./reports/DailyTripReport";
 import { WingvanTripReport } from "./reports/WingvanTripReport";
 import { BillingStatementReport } from "./reports/BillingStatementReport";
@@ -19,6 +19,8 @@ export type ReportType = "daily-trip" | "wingvan-trip" | "billing-statement" | "
 interface ReportsPageProps {
   jobs: DispatchJob[];
   vehicles: TruckVehicle[];
+  drivers?: DriverProfile[];
+  helpers?: HelperProfile[];
   receipts: WaybillReceipt[];
   maintenanceLogs: MaintenanceLog[];
   topupLogs?: FuelTopupLog[];
@@ -42,6 +44,8 @@ interface ReportsPageProps {
 export default function ReportsPage({
   jobs,
   vehicles,
+  drivers = [],
+  helpers = [],
   receipts,
   maintenanceLogs,
   topupLogs = [],
@@ -142,7 +146,13 @@ export default function ReportsPage({
       )}
 
       {activeReport === "birada-payroll" && (
-        <BiradaPayrollReport jobs={validJobs} companyName={companyName} companyLogo={companyLogo} />
+        <BiradaPayrollReport
+          jobs={validJobs}
+          drivers={drivers}
+          helpers={helpers}
+          companyName={companyName}
+          companyLogo={companyLogo}
+        />
       )}
 
       {activeReport === "overall-expenses" && (

@@ -180,12 +180,19 @@ export default function App() {
         const hasOdometer = newLog.odometerKm !== null && newLog.odometerKm !== undefined && typeof newLog.odometerKm === "number" && !isNaN(newLog.odometerKm);
 
         const sql = isPg
-          ? `INSERT INTO neutruck.fuel_topup_logs (
-              id, truck_id, plate_number, topup_date, liters, cost_per_liter, total_cost,
-              location, container_source, odometer_km, driver_name, waybill_number, notes
-            ) VALUES (
-              $1, $2, $3, $4, $5, $6, $7, $8, $9, ${hasOdometer ? "$10" : "NULL"}, $11, $12, $13
-            ) ON CONFLICT (id) DO NOTHING`
+          ? hasOdometer
+            ? `INSERT INTO neutruck.fuel_topup_logs (
+                id, truck_id, plate_number, topup_date, liters, cost_per_liter, total_cost,
+                location, container_source, odometer_km, driver_name, waybill_number, notes
+              ) VALUES (
+                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+              ) ON CONFLICT (id) DO NOTHING`
+            : `INSERT INTO neutruck.fuel_topup_logs (
+                id, truck_id, plate_number, topup_date, liters, cost_per_liter, total_cost,
+                location, container_source, odometer_km, driver_name, waybill_number, notes
+              ) VALUES (
+                $1, $2, $3, $4, $5, $6, $7, $8, $9, NULL, $10, $11, $12
+              ) ON CONFLICT (id) DO NOTHING`
           : `INSERT INTO fuel_topup_logs (
               id, truck_id, plate_number, topup_date, liters, cost_per_liter, total_cost,
               location, container_source, odometer_km, driver_name, waybill_number, notes
@@ -203,7 +210,7 @@ export default function App() {
           Number(newLog.totalCost) || 0,
           newLog.location ? String(newLog.location) : "",
           newLog.containerSource ? String(newLog.containerSource) : "",
-          ...(hasOdometer ? [Number(newLog.odometerKm)] : [null]),
+          ...(hasOdometer ? [Number(newLog.odometerKm)] : isPg ? [] : [null]),
           newLog.driverName ? String(newLog.driverName) : "",
           newLog.waybillNumber ? String(newLog.waybillNumber) : "",
           newLog.notes ? String(newLog.notes) : "",
@@ -218,7 +225,7 @@ export default function App() {
           const capacity = vTarget.fuelCapacityLiters;
           const calculatedPercent = capacity && capacity > 0
             ? Math.min(100, Math.round((currentLiters / capacity) * 100))
-            : vTarget.currentFuelLevelPercent;
+            : (vTarget.currentFuelLevelPercent ?? 0);
 
           const updateVehSql = isPg
             ? "UPDATE neutruck.truck_vehicles SET current_fuel_liters = $1, current_fuel_level_percent = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3"
@@ -252,11 +259,17 @@ export default function App() {
         const hasOdometer = updatedLog.odometerKm !== null && updatedLog.odometerKm !== undefined && typeof updatedLog.odometerKm === "number" && !isNaN(updatedLog.odometerKm);
 
         const sql = isPg
-          ? `UPDATE neutruck.fuel_topup_logs SET
-              truck_id = $1, plate_number = $2, topup_date = $3, liters = $4, cost_per_liter = $5,
-              total_cost = $6, location = $7, container_source = $8, odometer_km = ${hasOdometer ? "$9" : "NULL"}, driver_name = $10,
-              waybill_number = $11, notes = $12
-            WHERE id = $13`
+          ? hasOdometer
+            ? `UPDATE neutruck.fuel_topup_logs SET
+                truck_id = $1, plate_number = $2, topup_date = $3, liters = $4, cost_per_liter = $5,
+                total_cost = $6, location = $7, container_source = $8, odometer_km = $9, driver_name = $10,
+                waybill_number = $11, notes = $12
+              WHERE id = $13`
+            : `UPDATE neutruck.fuel_topup_logs SET
+                truck_id = $1, plate_number = $2, topup_date = $3, liters = $4, cost_per_liter = $5,
+                total_cost = $6, location = $7, container_source = $8, odometer_km = NULL, driver_name = $9,
+                waybill_number = $10, notes = $11
+              WHERE id = $12`
           : `UPDATE fuel_topup_logs SET
               truck_id = ?, plate_number = ?, topup_date = ?, liters = ?, cost_per_liter = ?,
               total_cost = ?, location = ?, container_source = ?, odometer_km = ?, driver_name = ?,
@@ -272,7 +285,7 @@ export default function App() {
           Number(updatedLog.totalCost) || 0,
           updatedLog.location ? String(updatedLog.location) : "",
           updatedLog.containerSource ? String(updatedLog.containerSource) : "",
-          ...(hasOdometer ? [Number(updatedLog.odometerKm)] : [null]),
+          ...(hasOdometer ? [Number(updatedLog.odometerKm)] : isPg ? [] : [null]),
           updatedLog.driverName ? String(updatedLog.driverName) : "",
           updatedLog.waybillNumber ? String(updatedLog.waybillNumber) : "",
           updatedLog.notes ? String(updatedLog.notes) : "",
@@ -336,11 +349,17 @@ export default function App() {
         const hasOdometer = newLog.odometerKm !== null && newLog.odometerKm !== undefined && typeof newLog.odometerKm === "number" && !isNaN(newLog.odometerKm);
 
         const sql = isPg
-          ? `INSERT INTO neutruck.unit_inspection_logs (
-              id, truck_id, plate_number, inspection_date, inspector_name, odometer_km, overall_status, checklist, notes
-            ) VALUES (
-              $1, $2, $3, $4, $5, ${hasOdometer ? "$6" : "NULL"}, $7, $8::jsonb, $9
-            ) ON CONFLICT (id) DO NOTHING`
+          ? hasOdometer
+            ? `INSERT INTO neutruck.unit_inspection_logs (
+                id, truck_id, plate_number, inspection_date, inspector_name, odometer_km, overall_status, checklist, notes
+              ) VALUES (
+                $1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9
+              ) ON CONFLICT (id) DO NOTHING`
+            : `INSERT INTO neutruck.unit_inspection_logs (
+                id, truck_id, plate_number, inspection_date, inspector_name, odometer_km, overall_status, checklist, notes
+              ) VALUES (
+                $1, $2, $3, $4, $5, NULL, $6, $7::jsonb, $8
+              ) ON CONFLICT (id) DO NOTHING`
           : `INSERT INTO unit_inspection_logs (
               id, truck_id, plate_number, inspection_date, inspector_name, odometer_km, overall_status, checklist, notes
             ) VALUES (
@@ -353,7 +372,7 @@ export default function App() {
           String(newLog.plateNumber),
           String(newLog.inspectionDate),
           newLog.inspectorName ? String(newLog.inspectorName) : "",
-          ...(hasOdometer ? [Number(newLog.odometerKm)] : [null]),
+          ...(hasOdometer ? [Number(newLog.odometerKm)] : isPg ? [] : [null]),
           String(newLog.overallStatus),
           JSON.stringify(newLog.checklist || {}),
           newLog.notes ? String(newLog.notes) : "",
@@ -386,10 +405,15 @@ export default function App() {
         const hasOdometer = updatedLog.odometerKm !== null && updatedLog.odometerKm !== undefined && typeof updatedLog.odometerKm === "number" && !isNaN(updatedLog.odometerKm);
 
         const sql = isPg
-          ? `UPDATE neutruck.unit_inspection_logs SET
-              truck_id = $1, plate_number = $2, inspection_date = $3, inspector_name = $4,
-              odometer_km = ${hasOdometer ? "$5" : "NULL"}, overall_status = $6, checklist = $7::jsonb, notes = $8
-            WHERE id = $9`
+          ? hasOdometer
+            ? `UPDATE neutruck.unit_inspection_logs SET
+                truck_id = $1, plate_number = $2, inspection_date = $3, inspector_name = $4,
+                odometer_km = $5, overall_status = $6, checklist = $7::jsonb, notes = $8
+              WHERE id = $9`
+            : `UPDATE neutruck.unit_inspection_logs SET
+                truck_id = $1, plate_number = $2, inspection_date = $3, inspector_name = $4,
+                odometer_km = NULL, overall_status = $5, checklist = $6::jsonb, notes = $7
+              WHERE id = $8`
           : `UPDATE unit_inspection_logs SET
               truck_id = ?, plate_number = ?, inspection_date = ?, inspector_name = ?,
               odometer_km = ?, overall_status = ?, checklist = ?, notes = ?
@@ -400,7 +424,7 @@ export default function App() {
           String(updatedLog.plateNumber),
           String(updatedLog.inspectionDate),
           updatedLog.inspectorName ? String(updatedLog.inspectorName) : "",
-          ...(hasOdometer ? [Number(updatedLog.odometerKm)] : [null]),
+          ...(hasOdometer ? [Number(updatedLog.odometerKm)] : isPg ? [] : [null]),
           String(updatedLog.overallStatus),
           JSON.stringify(updatedLog.checklist || {}),
           updatedLog.notes ? String(updatedLog.notes) : "",
@@ -476,10 +500,10 @@ export default function App() {
     setDrivers((prev) => [...prev, newDriver]);
     if (db) {
       db.execute(
-        `INSERT INTO neutruck.driver_profiles (id, name, phone, license_number, license_restriction, spouse_name, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, address, status, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, phone = EXCLUDED.phone, license_number = EXCLUDED.license_number`,
-        [newDriver.id, newDriver.name, newDriver.phone, newDriver.licenseNumber || null, newDriver.licenseRestriction || null, newDriver.spouseName || null, newDriver.emergencyContactName || null, newDriver.emergencyContactPhone || null, newDriver.emergencyContactRelationship || null, newDriver.address || null, newDriver.status || 'Available', newDriver.notes || null]
+        `INSERT INTO neutruck.driver_profiles (id, name, phone, basic_pay, license_number, license_restriction, spouse_name, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, address, status, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, phone = EXCLUDED.phone, basic_pay = EXCLUDED.basic_pay, license_number = EXCLUDED.license_number`,
+        [newDriver.id, newDriver.name, newDriver.phone, Number(newDriver.basicPay) || 0, newDriver.licenseNumber || null, newDriver.licenseRestriction || null, newDriver.spouseName || null, newDriver.emergencyContactName || null, newDriver.emergencyContactPhone || null, newDriver.emergencyContactRelationship || null, newDriver.address || null, newDriver.status || 'Available', newDriver.notes || null]
       ).catch(console.error);
     }
   };
@@ -488,8 +512,8 @@ export default function App() {
     setDrivers((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
     if (db) {
       db.execute(
-        `UPDATE neutruck.driver_profiles SET name = $1, phone = $2, license_number = $3, license_restriction = $4, spouse_name = $5, emergency_contact_name = $6, emergency_contact_phone = $7, emergency_contact_relationship = $8, address = $9, status = $10, notes = $11, updated_at = CURRENT_TIMESTAMP WHERE id = $12`,
-        [updated.name, updated.phone, updated.licenseNumber || null, updated.licenseRestriction || null, updated.spouseName || null, updated.emergencyContactName || null, updated.emergencyContactPhone || null, updated.emergencyContactRelationship || null, updated.address || null, updated.status || 'Available', updated.notes || null, updated.id]
+        `UPDATE neutruck.driver_profiles SET name = $1, phone = $2, basic_pay = $3, license_number = $4, license_restriction = $5, spouse_name = $6, emergency_contact_name = $7, emergency_contact_phone = $8, emergency_contact_relationship = $9, address = $10, status = $11, notes = $12, updated_at = CURRENT_TIMESTAMP WHERE id = $13`,
+        [updated.name, updated.phone, Number(updated.basicPay) || 0, updated.licenseNumber || null, updated.licenseRestriction || null, updated.spouseName || null, updated.emergencyContactName || null, updated.emergencyContactPhone || null, updated.emergencyContactRelationship || null, updated.address || null, updated.status || 'Available', updated.notes || null, updated.id]
       ).catch(console.error);
     }
   };
@@ -509,10 +533,10 @@ export default function App() {
     setHelpers((prev) => [...prev, newHelper]);
     if (db) {
       db.execute(
-        `INSERT INTO neutruck.helper_profiles (id, name, phone, license_number, license_restriction, spouse_name, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, address, status, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, phone = EXCLUDED.phone`,
-        [newHelper.id, newHelper.name, newHelper.phone, newHelper.licenseNumber || null, newHelper.licenseRestriction || null, newHelper.spouseName || null, newHelper.emergencyContactName || null, newHelper.emergencyContactPhone || null, newHelper.emergencyContactRelationship || null, newHelper.address || null, newHelper.status || 'Available', newHelper.notes || null]
+        `INSERT INTO neutruck.helper_profiles (id, name, phone, basic_pay, license_number, license_restriction, spouse_name, emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, address, status, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, phone = EXCLUDED.phone, basic_pay = EXCLUDED.basic_pay`,
+        [newHelper.id, newHelper.name, newHelper.phone, Number(newHelper.basicPay) || 0, newHelper.licenseNumber || null, newHelper.licenseRestriction || null, newHelper.spouseName || null, newHelper.emergencyContactName || null, newHelper.emergencyContactPhone || null, newHelper.emergencyContactRelationship || null, newHelper.address || null, newHelper.status || 'Available', newHelper.notes || null]
       ).catch(console.error);
     }
   };
@@ -521,8 +545,8 @@ export default function App() {
     setHelpers((prev) => prev.map((h) => (h.id === updated.id ? updated : h)));
     if (db) {
       db.execute(
-        `UPDATE neutruck.helper_profiles SET name = $1, phone = $2, license_number = $3, license_restriction = $4, spouse_name = $5, emergency_contact_name = $6, emergency_contact_phone = $7, emergency_contact_relationship = $8, address = $9, status = $10, notes = $11, updated_at = CURRENT_TIMESTAMP WHERE id = $12`,
-        [updated.name, updated.phone, updated.licenseNumber || null, updated.licenseRestriction || null, updated.spouseName || null, updated.emergencyContactName || null, updated.emergencyContactPhone || null, updated.emergencyContactRelationship || null, updated.address || null, updated.status || 'Available', updated.notes || null, updated.id]
+        `UPDATE neutruck.helper_profiles SET name = $1, phone = $2, basic_pay = $3, license_number = $4, license_restriction = $5, spouse_name = $6, emergency_contact_name = $7, emergency_contact_phone = $8, emergency_contact_relationship = $9, address = $10, status = $11, notes = $12, updated_at = CURRENT_TIMESTAMP WHERE id = $13`,
+        [updated.name, updated.phone, Number(updated.basicPay) || 0, updated.licenseNumber || null, updated.licenseRestriction || null, updated.spouseName || null, updated.emergencyContactName || null, updated.emergencyContactPhone || null, updated.emergencyContactRelationship || null, updated.address || null, updated.status || 'Available', updated.notes || null, updated.id]
       ).catch(console.error);
     }
   };
@@ -1310,6 +1334,15 @@ export default function App() {
                   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
                 )`;
             await database.execute(createCompanyProfileSql).catch(console.warn);
+            if (isPg) {
+              await database.execute("ALTER TABLE neutruck.driver_profiles ADD COLUMN IF NOT EXISTS basic_pay NUMERIC(12, 2) DEFAULT 0").catch(() => {});
+              await database.execute("ALTER TABLE neutruck.helper_profiles ADD COLUMN IF NOT EXISTS basic_pay NUMERIC(12, 2) DEFAULT 0").catch(() => {});
+              await database.execute("ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS driver_overtime_hours NUMERIC(8, 2) DEFAULT 0").catch(() => {});
+              await database.execute("ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS helper_overtime_hours NUMERIC(8, 2) DEFAULT 0").catch(() => {});
+            } else {
+              await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN driver_overtime_hours NUMERIC DEFAULT 0").catch(() => {});
+              await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN helper_overtime_hours NUMERIC DEFAULT 0").catch(() => {});
+            }
 
             const [
               dbModels,
@@ -1394,6 +1427,7 @@ export default function App() {
                 id: d.id,
                 name: d.name,
                 phone: d.phone,
+                basicPay: d.basic_pay !== null && d.basic_pay !== undefined ? Number(d.basic_pay) : 0,
                 licenseNumber: d.license_number || "",
                 licenseRestriction: d.license_restriction || "",
                 spouseName: d.spouse_name || "",
@@ -1411,6 +1445,7 @@ export default function App() {
                 id: h.id,
                 name: h.name,
                 phone: h.phone,
+                basicPay: h.basic_pay !== null && h.basic_pay !== undefined ? Number(h.basic_pay) : 0,
                 licenseNumber: h.license_number || "",
                 licenseRestriction: h.license_restriction || "",
                 spouseName: h.spouse_name || "",
@@ -1462,9 +1497,11 @@ export default function App() {
                 truckPlate: j.truck_plate,
                 driverName: j.driver_name,
                 driverPhone: j.driver_phone || "",
+                driverOvertimeHours: Number(j.driver_overtime_hours || 0),
                 helperName: j.helper_name || "",
                 helperPhone: j.helper_phone || "",
                 helperCommission: Number(j.helper_commission || 0),
+                helperOvertimeHours: Number(j.helper_overtime_hours || 0),
                 dispatchDate: j.dispatch_date,
                 deliveryStatus: j.delivery_status || "Pending",
                 freightFee: Number(j.freight_fee || 0),
@@ -1767,12 +1804,13 @@ export default function App() {
               fuel_allowance, driver_rate, container_number, trailer_number, seal_number, container_movement,
               truck_unit_checklist, fuel_management, is_inter_island, roro_route, roro_ticket_fee, shipping_line,
               roro_legs, has_return_trip, return_destination, return_cargo_type, return_payer, return_freight_fee,
-              return_fuel_allowance, return_roro_ticket_fee, return_roro_legs, current_location, last_location_update, is_archived
+              return_fuel_allowance, return_roro_ticket_fee, return_roro_legs, current_location, last_location_update, is_archived,
+              driver_overtime_hours, helper_overtime_hours
             ) VALUES (
               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
               $22, $23, $24, $25, $26, $27::jsonb, $28::jsonb, $29::jsonb, ($30 = 1), $31, $32, $33, $34::jsonb, ($35 = 1),
-              $36, $37, $38, $39, $40, $41, $42::jsonb, $43, $44, ($45 = 1)
-            ) ON CONFLICT (id) DO UPDATE SET delivery_status = EXCLUDED.delivery_status`
+              $36, $37, $38, $39, $40, $41, $42::jsonb, $43, $44, ($45 = 1), $46, $47
+            ) ON CONFLICT (id) DO UPDATE SET delivery_status = EXCLUDED.delivery_status, driver_overtime_hours = EXCLUDED.driver_overtime_hours, helper_overtime_hours = EXCLUDED.helper_overtime_hours`
           : `INSERT INTO dispatch_jobs (
               id, waybill_number, client_name, client_phone, pickup_location, dropoff_location, cargo_description,
               weight_tons, van_size, truck_id, truck_plate, driver_name, driver_phone, helper_name, helper_phone,
@@ -1780,12 +1818,13 @@ export default function App() {
               fuel_allowance, driver_rate, container_number, trailer_number, seal_number, container_movement,
               truck_unit_checklist, fuel_management, is_inter_island, roro_route, roro_ticket_fee, shipping_line,
               roro_legs, has_return_trip, return_destination, return_cargo_type, return_payer, return_freight_fee,
-              return_fuel_allowance, return_roro_ticket_fee, return_roro_legs, current_location, last_location_update, is_archived
+              return_fuel_allowance, return_roro_ticket_fee, return_roro_legs, current_location, last_location_update, is_archived,
+              driver_overtime_hours, helper_overtime_hours
             ) VALUES (
               ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
               ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-              ?, ?, ?, ?, ?
-            ) ON CONFLICT(id) DO UPDATE SET delivery_status = excluded.delivery_status`;
+              ?, ?, ?, ?, ?, ?, ?
+            ) ON CONFLICT(id) DO UPDATE SET delivery_status = excluded.delivery_status, driver_overtime_hours = excluded.driver_overtime_hours, helper_overtime_hours = excluded.helper_overtime_hours`;
 
         const binds = [
           job.id, job.waybillNumber, job.clientName, job.clientPhone || null, job.pickupLocation, job.dropoffLocation, job.cargoDescription,
@@ -1802,7 +1841,8 @@ export default function App() {
           job.returnDestination || null, job.returnCargoType || null, job.returnPayer || null, job.returnFreightFee || 0,
           job.returnFuelAllowance || 0, job.returnRoroTicketFee || 0,
           job.returnRoroLegs ? JSON.stringify(job.returnRoroLegs) : null,
-          job.currentLocation || null, job.lastLocationUpdate || null, job.isArchived ? 1 : 0
+          job.currentLocation || null, job.lastLocationUpdate || null, job.isArchived ? 1 : 0,
+          Number(job.driverOvertimeHours) || 0, Number(job.helperOvertimeHours) || 0
         ];
 
         await db.execute(sql, binds);
@@ -1873,8 +1913,8 @@ export default function App() {
               roro_route = $30, roro_ticket_fee = $31, shipping_line = $32, roro_legs = $33::jsonb, has_return_trip = ($34 = 1),
               return_destination = $35, return_cargo_type = $36, return_payer = $37, return_freight_fee = $38,
               return_fuel_allowance = $39, return_roro_ticket_fee = $40, return_roro_legs = $41::jsonb, current_location = $42,
-              last_location_update = $43, is_archived = ($44 = 1), updated_at = CURRENT_TIMESTAMP
-            WHERE id = $45`
+              last_location_update = $43, is_archived = ($44 = 1), driver_overtime_hours = $45, helper_overtime_hours = $46, updated_at = CURRENT_TIMESTAMP
+            WHERE id = $47`
           : `UPDATE dispatch_jobs SET
               waybill_number = ?, client_name = ?, client_phone = ?, pickup_location = ?, dropoff_location = ?,
               cargo_description = ?, weight_tons = ?, van_size = ?, truck_id = ?, truck_plate = ?,
@@ -1885,7 +1925,7 @@ export default function App() {
               roro_route = ?, roro_ticket_fee = ?, shipping_line = ?, roro_legs = ?, has_return_trip = ?,
               return_destination = ?, return_cargo_type = ?, return_payer = ?, return_freight_fee = ?,
               return_fuel_allowance = ?, return_roro_ticket_fee = ?, return_roro_legs = ?, current_location = ?,
-              last_location_update = ?, is_archived = ?, updated_at = CURRENT_TIMESTAMP
+              last_location_update = ?, is_archived = ?, driver_overtime_hours = ?, helper_overtime_hours = ?, updated_at = CURRENT_TIMESTAMP
             WHERE id = ?`;
 
         const binds = [
@@ -1904,7 +1944,8 @@ export default function App() {
           updatedJob.returnDestination || null, updatedJob.returnCargoType || null, updatedJob.returnPayer || null, updatedJob.returnFreightFee || 0,
           updatedJob.returnFuelAllowance || 0, updatedJob.returnRoroTicketFee || 0,
           updatedJob.returnRoroLegs ? JSON.stringify(updatedJob.returnRoroLegs) : null,
-          updatedJob.currentLocation || null, updatedJob.lastLocationUpdate || null, updatedJob.isArchived ? 1 : 0, updatedJob.id
+          updatedJob.currentLocation || null, updatedJob.lastLocationUpdate || null, updatedJob.isArchived ? 1 : 0,
+          Number(updatedJob.driverOvertimeHours) || 0, Number(updatedJob.helperOvertimeHours) || 0, updatedJob.id
         ];
 
         await db.execute(sql, binds);
@@ -2353,11 +2394,13 @@ export default function App() {
           }
         }
 
+        const hasOdometer = log.odometerKm !== undefined && log.odometerKm !== null && typeof log.odometerKm === "number" && !isNaN(log.odometerKm);
+
         const sql = isPg
           ? `INSERT INTO neutruck.maintenance_logs (
               id, truck_id, plate_number, service_date, service_type, cost, odometer_km, notes
             ) VALUES (
-              $1, $2, $3, $4, $5, $6, ${log.odometerKm !== undefined && log.odometerKm !== null ? "$7" : "NULL"}, ${log.odometerKm !== undefined && log.odometerKm !== null ? "$8" : "$7"}
+              $1, $2, $3, $4, $5, $6, ${hasOdometer ? "$7" : "NULL"}, ${hasOdometer ? "$8" : "$7"}
             ) ON CONFLICT (id) DO NOTHING`
           : `INSERT INTO maintenance_logs (
               id, truck_id, plate_number, service_date, service_type, cost, odometer_km, notes
@@ -2365,9 +2408,11 @@ export default function App() {
               ?, ?, ?, ?, ?, ?, ?, ?
             ) ON CONFLICT (id) DO NOTHING`;
 
-        const binds = log.odometerKm !== undefined && log.odometerKm !== null
+        const binds = hasOdometer
           ? [log.id, log.truckId, log.plateNumber, log.serviceDate, log.serviceType, log.cost || 0, log.odometerKm, log.notes || null]
-          : [log.id, log.truckId, log.plateNumber, log.serviceDate, log.serviceType, log.cost || 0, log.notes || null];
+          : isPg
+            ? [log.id, log.truckId, log.plateNumber, log.serviceDate, log.serviceType, log.cost || 0, log.notes || null]
+            : [log.id, log.truckId, log.plateNumber, log.serviceDate, log.serviceType, log.cost || 0, null, log.notes || null];
 
         await db.execute(sql, binds);
 
@@ -2399,17 +2444,21 @@ export default function App() {
           }
         }
 
+        const hasOdometer = updated.odometerKm !== undefined && updated.odometerKm !== null && typeof updated.odometerKm === "number" && !isNaN(updated.odometerKm);
+
         const sql = isPg
           ? `UPDATE neutruck.maintenance_logs SET
-              truck_id = $1, plate_number = $2, service_date = $3, service_type = $4, cost = $5, odometer_km = ${updated.odometerKm !== undefined && updated.odometerKm !== null ? "$6" : "NULL"}, notes = ${updated.odometerKm !== undefined && updated.odometerKm !== null ? "$7" : "$6"}
-            WHERE id = ${updated.odometerKm !== undefined && updated.odometerKm !== null ? "$8" : "$7"}`
+              truck_id = $1, plate_number = $2, service_date = $3, service_type = $4, cost = $5, odometer_km = ${hasOdometer ? "$6" : "NULL"}, notes = ${hasOdometer ? "$7" : "$6"}
+            WHERE id = ${hasOdometer ? "$8" : "$7"}`
           : `UPDATE maintenance_logs SET
               truck_id = ?, plate_number = ?, service_date = ?, service_type = ?, cost = ?, odometer_km = ?, notes = ?
             WHERE id = ?`;
 
-        const binds = updated.odometerKm !== undefined && updated.odometerKm !== null
+        const binds = hasOdometer
           ? [updated.truckId, updated.plateNumber, updated.serviceDate, updated.serviceType, updated.cost || 0, updated.odometerKm, updated.notes || null, updated.id]
-          : [updated.truckId, updated.plateNumber, updated.serviceDate, updated.serviceType, updated.cost || 0, null, updated.notes || null, updated.id];
+          : isPg
+            ? [updated.truckId, updated.plateNumber, updated.serviceDate, updated.serviceType, updated.cost || 0, updated.notes || null, updated.id]
+            : [updated.truckId, updated.plateNumber, updated.serviceDate, updated.serviceType, updated.cost || 0, null, updated.notes || null, updated.id];
 
         await db.execute(sql, binds);
         console.log(`[DB SUCCESS]: Updated maintenance log ${updated.id} in database.`);
@@ -2991,6 +3040,8 @@ function AppContent({
               <ReportsPage
                 jobs={jobs}
                 vehicles={vehicles}
+                drivers={drivers}
+                helpers={helpers}
                 receipts={receipts}
                 maintenanceLogs={maintenanceLogs}
                 topupLogs={fuelTopupLogs}

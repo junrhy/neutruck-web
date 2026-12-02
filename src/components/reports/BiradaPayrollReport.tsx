@@ -1,17 +1,37 @@
 import React, { useState } from "react";
-import { DispatchJob, ClientShipper } from "../../types";
+import { DispatchJob, ClientShipper, DriverProfile, HelperProfile } from "../../types";
 import { ReportHeader, isDateInRange } from "./reportUtils";
 import { formatAppDateTime } from "../../utils/dateUtils";
 
 interface BiradaPayrollReportProps {
   jobs: DispatchJob[];
+  drivers?: DriverProfile[];
+  helpers?: HelperProfile[];
   clients?: ClientShipper[];
   companyName: string;
   companyLogo?: string;
 }
 
+function getDispatchDateKey(dateStr?: string): string {
+  if (!dateStr) return "unknown";
+  const trimmed = dateStr.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    return trimmed.substring(0, 10);
+  }
+  const d = new Date(trimmed);
+  if (!isNaN(d.getTime())) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  return trimmed;
+}
+
+const fmtCurrency = (val: number) =>
+  val.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export const BiradaPayrollReport: React.FC<BiradaPayrollReportProps> = ({
   jobs,
+  drivers = [],
+  helpers = [],
   companyName,
   companyLogo,
 }) => {
@@ -20,6 +40,27 @@ export const BiradaPayrollReport: React.FC<BiradaPayrollReportProps> = ({
   const [customEndDate, setCustomEndDate] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<"drivers" | "helpers" | "log">("drivers");
+
+  // Lookup maps by normalized name for Basic Pay resolution
+  const driverBasicPayByName = new Map<string, number>();
+  drivers.forEach((d) => {
+    if (d.name?.trim()) {
+      driverBasicPayByName.set(d.name.trim().toLowerCase(), Number(d.basicPay || 0));
+    }
+  });
+
+  const helperBasicPayByName = new Map<string, number>();
+  helpers.forEach((h) => {
+    if (h.name?.trim()) {
+      helperBasicPayByName.set(h.name.trim().toLowerCase(), Number(h.basicPay || 0));
+    }
+  });
+
+  const getDriverDailyRate = (name?: string) =>
+    name?.trim() ? driverBasicPayByName.get(name.trim().toLowerCase()) || 0 : 0;
+
+  const getHelperDailyRate = (name?: string) =>
+    name?.trim() ? helperBasicPayByName.get(name.trim().toLowerCase()) || 0 : 0;
 
   // Filter valid jobs (non-cancelled, non-draft) in date range
   const filteredJobs = jobs.filter((j) => {
@@ -38,125 +79,203 @@ export const BiradaPayrollReport: React.FC<BiradaPayrollReportProps> = ({
     return true;
   });
 
-  // Calculate Overall Birada Metrics
-  const totalDriverBirada = filteredJobs.reduce((sum, j) => sum + (j.driverRate || 0), 0);
-  const totalHelperBirada = filteredJobs.reduce((sum, j) => sum + (j.helperCommission || 0), 0);
-  const totalCombinedBirada = totalDriverBirada + totalHelperBirada;
-  const totalTripsCount = filteredJobs.length;
-
-  // Aggregate Driver Birada Summary
+  // Aggregate Driver Payroll Summary
   const driverSummaryMap: Record<
     string,
     {
       driverName: string;
       tripCount: number;
-      totalBirada: number;
+      dateSet: Set<string>;
+      dailyRate: number;
+      totalCommission: number;
+      totalOtHours: number;
     }
   > = {};
 
   filteredJobs.forEach((j) => {
     const dName = j.driverName?.trim() || "Unassigned Driver";
-    if (!driverSummaryMap[dName]) {
-      driverSummaryMap[dName] = { driverName: dName, tripCount: 0, totalBirada: 0 };
+    const key = dName.toLowerCase();
+    if (!driverSummaryMap[key]) {
+      driverSummaryMap[key] = {
+        driverName: dName,
+        tripCount: 0,
+        dateSet: new Set<string>(),
+        dailyRate: getDriverDailyRate(dName),
+        totalCommission: 0,
+        totalOtHours: 0,
+      };
     }
-    driverSummaryMap[dName].tripCount += 1;
-    driverSummaryMap[dName].totalBirada += j.driverRate || 0;
+    driverSummaryMap[key].tripCount += 1;
+    driverSummaryMap[key].dateSet.add(getDispatchDateKey(j.dispatchDate));
+    driverSummaryMap[key].totalCommission += Number(j.driverRate || 0);
+    driverSummaryMap[key].totalOtHours += Number(j.driverOvertimeHours || 0);
   });
 
-  const driverSummaries = Object.values(driverSummaryMap).sort((a, b) => b.totalBirada - a.totalBirada);
+  const driverSummaries = Object.values(driverSummaryMap)
+    .map((ds) => {
+      const daysWorked = ds.dateSet.size;
+      const hourlyRate = ds.dailyRate / 8;
+      const totalBasicPay = ds.dailyRate * daysWorked;
+      const totalOtPay = hourlyRate * ds.totalOtHours;
+      const totalPayroll = totalBasicPay + totalOtPay + ds.totalCommission;
+      return {
+        ...ds,
+        daysWorked,
+        hourlyRate,
+        totalBasicPay,
+        totalOtPay,
+        totalPayroll,
+      };
+    })
+    .sort((a, b) => b.totalPayroll - a.totalPayroll);
 
-  // Aggregate Helper Birada Summary
+  // Aggregate Helper Payroll Summary
   const helperSummaryMap: Record<
     string,
     {
       helperName: string;
       tripCount: number;
-      totalBirada: number;
+      dateSet: Set<string>;
+      dailyRate: number;
+      totalCommission: number;
+      totalOtHours: number;
     }
   > = {};
 
   filteredJobs.forEach((j) => {
     if (!j.helperName || !j.helperName.trim()) return;
     const hName = j.helperName.trim();
-    if (!helperSummaryMap[hName]) {
-      helperSummaryMap[hName] = { helperName: hName, tripCount: 0, totalBirada: 0 };
+    const key = hName.toLowerCase();
+    if (!helperSummaryMap[key]) {
+      helperSummaryMap[key] = {
+        helperName: hName,
+        tripCount: 0,
+        dateSet: new Set<string>(),
+        dailyRate: getHelperDailyRate(hName),
+        totalCommission: 0,
+        totalOtHours: 0,
+      };
     }
-    helperSummaryMap[hName].tripCount += 1;
-    helperSummaryMap[hName].totalBirada += j.helperCommission || 0;
+    helperSummaryMap[key].tripCount += 1;
+    helperSummaryMap[key].dateSet.add(getDispatchDateKey(j.dispatchDate));
+    helperSummaryMap[key].totalCommission += Number(j.helperCommission || 0);
+    helperSummaryMap[key].totalOtHours += Number(j.helperOvertimeHours || 0);
   });
 
-  const helperSummaries = Object.values(helperSummaryMap).sort((a, b) => b.totalBirada - a.totalBirada);
+  const helperSummaries = Object.values(helperSummaryMap)
+    .map((hs) => {
+      const daysWorked = hs.dateSet.size;
+      const hourlyRate = hs.dailyRate / 8;
+      const totalBasicPay = hs.dailyRate * daysWorked;
+      const totalOtPay = hourlyRate * hs.totalOtHours;
+      const totalPayroll = totalBasicPay + totalOtPay + hs.totalCommission;
+      return {
+        ...hs,
+        daysWorked,
+        hourlyRate,
+        totalBasicPay,
+        totalOtPay,
+        totalPayroll,
+      };
+    })
+    .sort((a, b) => b.totalPayroll - a.totalPayroll);
+
+  // Totals across Drivers & Helpers
+  const totalDriverDays = driverSummaries.reduce((s, d) => s + d.daysWorked, 0);
+  const totalDriverBasicPay = driverSummaries.reduce((s, d) => s + d.totalBasicPay, 0);
+  const totalDriverOtHours = driverSummaries.reduce((s, d) => s + d.totalOtHours, 0);
+  const totalDriverOtPay = driverSummaries.reduce((s, d) => s + d.totalOtPay, 0);
+  const totalDriverCommission = driverSummaries.reduce((s, d) => s + d.totalCommission, 0);
+  const totalDriverPayroll = driverSummaries.reduce((s, d) => s + d.totalPayroll, 0);
+
+  const totalHelperDays = helperSummaries.reduce((s, h) => s + h.daysWorked, 0);
+  const totalHelperTrips = helperSummaries.reduce((s, h) => s + h.tripCount, 0);
+  const totalHelperBasicPay = helperSummaries.reduce((s, h) => s + h.totalBasicPay, 0);
+  const totalHelperOtHours = helperSummaries.reduce((s, h) => s + h.totalOtHours, 0);
+  const totalHelperOtPay = helperSummaries.reduce((s, h) => s + h.totalOtPay, 0);
+  const totalHelperCommission = helperSummaries.reduce((s, h) => s + h.totalCommission, 0);
+  const totalHelperPayroll = helperSummaries.reduce((s, h) => s + h.totalPayroll, 0);
+
+  const totalCombinedBasicPay = totalDriverBasicPay + totalHelperBasicPay;
+  const totalCombinedOtHours = totalDriverOtHours + totalHelperOtHours;
+  const totalCombinedOtPay = totalDriverOtPay + totalHelperOtPay;
+  const totalCombinedCommission = totalDriverCommission + totalHelperCommission;
+  const totalGrossPayroll = totalDriverPayroll + totalHelperPayroll;
+  const totalTripsCount = filteredJobs.length;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
       <ReportHeader
-        title="💵 Driver & Helper Birada Payroll Report"
-        subtitle={`Empirical breakdown of per-trip compensation (Birada), driver rates, helper commissions, and trip payout summaries (${companyName}).`}
+        title="💵 Driver & Helper Payroll Report"
+        subtitle={`Basic pay, overtime, and commissions per driver and helper (${companyName}).`}
         dateRange={dateRange}
         setDateRange={setDateRange}
         customStartDate={customStartDate}
         setCustomStartDate={setCustomStartDate}
         customEndDate={customEndDate}
         setCustomEndDate={setCustomEndDate}
-        printElementId="birada-payroll-paper-sheet"
-        pdfFilenamePrefix="Driver_Helper_Birada_Report"
+        printElementId="driver-helper-payroll-paper-sheet"
+        pdfFilenamePrefix="Driver_Helper_Payroll_Report"
       />
 
       {/* Main Stat KPI Summary Cards */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "1rem" }}>
-        {/* Combined Total Birada */}
+        {/* Combined Gross Payroll */}
         <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "1.2rem", boxShadow: "0 4px 12px rgba(0,0,0,0.05)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-            <span style={{ fontSize: "0.8rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700 }}>Total Birada Payout</span>
+            <span style={{ fontSize: "0.8rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700 }}>Total Gross Payroll</span>
             <span style={{ fontSize: "1.2rem" }}>💵</span>
           </div>
           <div style={{ fontSize: "1.8rem", fontWeight: 900, color: "#10b981" }}>
-            ₱{totalCombinedBirada.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            ₱{fmtCurrency(totalGrossPayroll)}
           </div>
-          <div style={{ fontSize: "0.78rem", color: "var(--text-dim)", marginTop: "0.4rem" }}>
-            Across <strong>{totalTripsCount}</strong> dispatches / trip legs
+          <div style={{ fontSize: "0.75rem", color: "var(--text-dim)", marginTop: "0.4rem" }}>
+            Basic: <strong>₱{fmtCurrency(totalCombinedBasicPay)}</strong> • OT: <strong>₱{fmtCurrency(totalCombinedOtPay)}</strong> • Comm: <strong>₱{fmtCurrency(totalCombinedCommission)}</strong>
           </div>
         </div>
 
-        {/* Driver Birada Total */}
+        {/* Driver Gross Payroll */}
         <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "1.2rem", boxShadow: "0 4px 12px rgba(0,0,0,0.05)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-            <span style={{ fontSize: "0.8rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700 }}>Driver Birada Payout</span>
+            <span style={{ fontSize: "0.8rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700 }}>Driver Total Payroll</span>
             <span style={{ fontSize: "1.2rem" }}>🧑‍✈️</span>
           </div>
           <div style={{ fontSize: "1.8rem", fontWeight: 900, color: "#00d4ff" }}>
-            ₱{totalDriverBirada.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            ₱{fmtCurrency(totalDriverPayroll)}
           </div>
-          <div style={{ fontSize: "0.78rem", color: "var(--text-dim)", marginTop: "0.4rem" }}>
-            Paid to <strong>{driverSummaries.length}</strong> active drivers (Avg: ₱{totalTripsCount > 0 ? (totalDriverBirada / totalTripsCount).toFixed(0) : 0}/trip)
+          <div style={{ fontSize: "0.75rem", color: "var(--text-dim)", marginTop: "0.4rem" }}>
+            <strong>{driverSummaries.length}</strong> drivers • <strong>{totalDriverDays}</strong> work days • <strong>{totalTripsCount}</strong> trips
           </div>
         </div>
 
-        {/* Helper Birada Total */}
+        {/* Helper Gross Payroll */}
         <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "1.2rem", boxShadow: "0 4px 12px rgba(0,0,0,0.05)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-            <span style={{ fontSize: "0.8rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700 }}>Helper Birada Payout</span>
+            <span style={{ fontSize: "0.8rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700 }}>Helper Total Payroll</span>
             <span style={{ fontSize: "1.2rem" }}>🤝</span>
           </div>
           <div style={{ fontSize: "1.8rem", fontWeight: 900, color: "#f59e0b" }}>
-            ₱{totalHelperBirada.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            ₱{fmtCurrency(totalHelperPayroll)}
           </div>
-          <div style={{ fontSize: "0.78rem", color: "var(--text-dim)", marginTop: "0.4rem" }}>
-            Paid to <strong>{helperSummaries.length}</strong> active helpers
+          <div style={{ fontSize: "0.75rem", color: "var(--text-dim)", marginTop: "0.4rem" }}>
+            <strong>{helperSummaries.length}</strong> helpers • <strong>{totalHelperDays}</strong> work days • <strong>{totalHelperTrips}</strong> trips
           </div>
         </div>
 
-        {/* Avg Birada per Trip */}
+        {/* Total Overtime Pay & Hours */}
         <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "1.2rem", boxShadow: "0 4px 12px rgba(0,0,0,0.05)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-            <span style={{ fontSize: "0.8rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700 }}>Avg Birada Cost / Trip</span>
-            <span style={{ fontSize: "1.2rem" }}>📊</span>
+            <span style={{ fontSize: "0.8rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700 }}>Total Overtime Payout</span>
+            <span style={{ fontSize: "1.2rem" }}>⏱️</span>
           </div>
           <div style={{ fontSize: "1.8rem", fontWeight: 900, color: "var(--text-main)" }}>
-            ₱{totalTripsCount > 0 ? (totalCombinedBirada / totalTripsCount).toFixed(0) : 0} <span style={{ fontSize: "0.85rem", color: "var(--text-dim)", fontWeight: 600 }}>/ trip avg</span>
+            ₱{fmtCurrency(totalCombinedOtPay)}{" "}
+            <span style={{ fontSize: "0.85rem", color: "var(--primary)", fontWeight: 700 }}>
+              ({totalCombinedOtHours} hrs)
+            </span>
           </div>
-          <div style={{ fontSize: "0.78rem", color: "var(--text-dim)", marginTop: "0.4rem" }}>
-            Driver + Helper combined per dispatch
+          <div style={{ fontSize: "0.75rem", color: "var(--text-dim)", marginTop: "0.4rem" }}>
+            Drivers: <strong>{totalDriverOtHours}h</strong> • Helpers: <strong>{totalHelperOtHours}h</strong> (Daily ÷ 8h)
           </div>
         </div>
       </div>
@@ -175,7 +294,7 @@ export const BiradaPayrollReport: React.FC<BiradaPayrollReportProps> = ({
           flexWrap: "wrap",
         }}
       >
-        <div style={{ display: "flex", gap: "0.5rem" }}>
+        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
           <button
             onClick={() => setActiveTab("drivers")}
             className={`btn btn-sm ${activeTab === "drivers" ? "btn-primary" : "btn-outline"}`}
@@ -192,7 +311,7 @@ export const BiradaPayrollReport: React.FC<BiradaPayrollReportProps> = ({
             onClick={() => setActiveTab("log")}
             className={`btn btn-sm ${activeTab === "log" ? "btn-primary" : "btn-outline"}`}
           >
-            📑 Trip-by-Trip Birada Audit ({filteredJobs.length})
+            📑 Trip-by-Trip Payroll Audit ({filteredJobs.length})
           </button>
         </div>
 
@@ -211,7 +330,7 @@ export const BiradaPayrollReport: React.FC<BiradaPayrollReportProps> = ({
 
       {/* Printable Paper Sheet View */}
       <div
-        id="birada-payroll-paper-sheet"
+        id="driver-helper-payroll-paper-sheet"
         style={{
           background: "var(--bg-card)",
           border: "2px solid var(--border)",
@@ -237,7 +356,7 @@ export const BiradaPayrollReport: React.FC<BiradaPayrollReportProps> = ({
               {companyName}
             </h2>
             <h3 style={{ margin: "0.25rem 0 0 0", color: "var(--primary)", textTransform: "uppercase", fontSize: "1.05rem" }}>
-              DRIVER &amp; HELPER BIRADA PAYROLL REPORT
+              DRIVER &amp; HELPER PAYROLL REPORT
             </h3>
           </div>
         </div>
@@ -246,65 +365,84 @@ export const BiradaPayrollReport: React.FC<BiradaPayrollReportProps> = ({
         {activeTab === "drivers" && (
           <div>
             <h4 style={{ margin: "0 0 0.75rem 0", color: "var(--primary)", fontSize: "1rem", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-              🧑‍✈️ Driver Birada Earnings &amp; Trip Summary
+              🧑‍✈️ Driver Payroll Summary (Basic Pay, Overtime &amp; Commissions)
             </h4>
             <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.84rem" }}>
                 <thead>
                   <tr style={{ background: "var(--location-bg)", borderBottom: "2px solid var(--border)" }}>
-                    <th style={{ padding: "0.65rem 0.8rem", textAlign: "left" }}>DRIVER NAME</th>
-                    <th style={{ padding: "0.65rem 0.8rem", textAlign: "center" }}>TOTAL TRIPS (BIRADAS)</th>
-                    <th style={{ padding: "0.65rem 0.8rem", textAlign: "right" }}>AVG RATE / TRIP (₱)</th>
-                    <th style={{ padding: "0.65rem 0.8rem", textAlign: "right" }}>TOTAL DRIVER BIRADA EARNINGS (₱)</th>
-                    <th style={{ padding: "0.65rem 0.8rem", textAlign: "left" }}>PAYOUT SHARE</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "left" }}>DRIVER NAME</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "center" }}>DAYS / TRIPS</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "right" }}>DAILY RATE (₱)</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "right" }}>BASIC PAY (₱)</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "center" }}>OT HOURS</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "right" }}>OT PAY (₱)</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "right" }}>COMMISSION (₱)</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "right" }}>TOTAL PAYROLL (₱)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {driverSummaries.length === 0 ? (
                     <tr>
-                      <td colSpan={5} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-dim)" }}>
+                      <td colSpan={8} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-dim)" }}>
                         No driver trip records found in selected range.
                       </td>
                     </tr>
                   ) : (
-                    driverSummaries.map((ds) => {
-                      const avgRate = ds.tripCount > 0 ? ds.totalBirada / ds.tripCount : 0;
-                      const percentShare = totalDriverBirada > 0 ? Math.round((ds.totalBirada / totalDriverBirada) * 100) : 0;
-                      return (
-                        <tr key={ds.driverName} style={{ borderBottom: "1px solid var(--border)" }}>
-                          <td style={{ padding: "0.65rem 0.8rem", fontWeight: 800, color: "var(--text-main)" }}>
-                            {ds.driverName}
-                          </td>
-                          <td style={{ padding: "0.65rem 0.8rem", textAlign: "center", fontWeight: 700 }}>
-                            {ds.tripCount} Trips
-                          </td>
-                          <td style={{ padding: "0.65rem 0.8rem", textAlign: "right", color: "var(--text-dim)" }}>
-                            ₱{avgRate.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </td>
-                          <td style={{ padding: "0.65rem 0.8rem", textAlign: "right", fontWeight: 900, color: "#00d4ff" }}>
-                            ₱{ds.totalBirada.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </td>
-                          <td style={{ padding: "0.65rem 0.8rem" }}>
-                            <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
-                              <div style={{ height: "8px", width: `${Math.max(6, percentShare)}%`, background: "linear-gradient(90deg, #00d4ff, #10b981)", borderRadius: "4px" }} />
-                              <span style={{ fontSize: "0.75rem", fontWeight: 800, color: "var(--text-main)" }}>
-                                {percentShare}%
-                              </span>
+                    driverSummaries.map((ds) => (
+                      <tr key={ds.driverName} style={{ borderBottom: "1px solid var(--border)" }}>
+                        <td style={{ padding: "0.65rem 0.75rem", fontWeight: 800, color: "var(--text-main)" }}>
+                          {ds.driverName}
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "center", fontWeight: 700 }}>
+                          {ds.daysWorked}d <span style={{ color: "var(--text-dim)", fontWeight: 500 }}>({ds.tripCount} trips)</span>
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "right", fontFamily: "monospace", color: ds.dailyRate > 0 ? "var(--text-main)" : "var(--text-dim)" }}>
+                          {ds.dailyRate > 0 ? `₱${fmtCurrency(ds.dailyRate)}` : "—"}
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "right", fontFamily: "monospace", fontWeight: 700 }}>
+                          ₱{fmtCurrency(ds.totalBasicPay)}
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "center" }}>
+                          <span style={{ fontWeight: 700 }}>{ds.totalOtHours}h</span>
+                          {ds.totalOtHours > 0 && ds.hourlyRate > 0 && (
+                            <div style={{ fontSize: "0.7rem", color: "var(--text-dim)" }}>
+                              @ ₱{fmtCurrency(ds.hourlyRate)}/h
                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })
+                          )}
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: "var(--primary)" }}>
+                          ₱{fmtCurrency(ds.totalOtPay)}
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: "#00d4ff" }}>
+                          ₱{fmtCurrency(ds.totalCommission)}
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "right", fontFamily: "monospace", fontWeight: 900, color: "#10b981", fontSize: "0.92rem" }}>
+                          ₱{fmtCurrency(ds.totalPayroll)}
+                        </td>
+                      </tr>
+                    ))
                   )}
                   {driverSummaries.length > 0 && (
                     <tr style={{ background: "var(--location-bg)", fontWeight: 900 }}>
-                      <td style={{ padding: "0.75rem 0.8rem" }}>TOTAL DRIVER PAYROLL</td>
-                      <td style={{ padding: "0.75rem 0.8rem", textAlign: "center" }}>{totalTripsCount} Trips</td>
-                      <td style={{ padding: "0.75rem 0.8rem", textAlign: "right" }}>₱{totalTripsCount > 0 ? (totalDriverBirada / totalTripsCount).toFixed(2) : 0}</td>
-                      <td style={{ padding: "0.75rem 0.8rem", textAlign: "right", color: "#00d4ff", fontSize: "0.95rem" }}>
-                        ₱{totalDriverBirada.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      <td style={{ padding: "0.75rem" }}>TOTAL DRIVER PAYROLL</td>
+                      <td style={{ padding: "0.75rem", textAlign: "center" }}>
+                        {totalDriverDays}d ({totalTripsCount} trips)
                       </td>
-                      <td style={{ padding: "0.75rem 0.8rem" }}>100%</td>
+                      <td style={{ padding: "0.75rem", textAlign: "right" }}>—</td>
+                      <td style={{ padding: "0.75rem", textAlign: "right", fontFamily: "monospace" }}>
+                        ₱{fmtCurrency(totalDriverBasicPay)}
+                      </td>
+                      <td style={{ padding: "0.75rem", textAlign: "center" }}>{totalDriverOtHours}h</td>
+                      <td style={{ padding: "0.75rem", textAlign: "right", fontFamily: "monospace", color: "var(--primary)" }}>
+                        ₱{fmtCurrency(totalDriverOtPay)}
+                      </td>
+                      <td style={{ padding: "0.75rem", textAlign: "right", fontFamily: "monospace", color: "#00d4ff" }}>
+                        ₱{fmtCurrency(totalDriverCommission)}
+                      </td>
+                      <td style={{ padding: "0.75rem", textAlign: "right", fontFamily: "monospace", color: "#10b981", fontSize: "0.95rem" }}>
+                        ₱{fmtCurrency(totalDriverPayroll)}
+                      </td>
                     </tr>
                   )}
                 </tbody>
@@ -317,65 +455,84 @@ export const BiradaPayrollReport: React.FC<BiradaPayrollReportProps> = ({
         {activeTab === "helpers" && (
           <div>
             <h4 style={{ margin: "0 0 0.75rem 0", color: "var(--primary)", fontSize: "1rem", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-              🤝 Helper Birada Commissions &amp; Trip Summary
+              🤝 Helper Payroll Summary (Basic Pay, Overtime &amp; Commissions)
             </h4>
             <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.84rem" }}>
                 <thead>
                   <tr style={{ background: "var(--location-bg)", borderBottom: "2px solid var(--border)" }}>
-                    <th style={{ padding: "0.65rem 0.8rem", textAlign: "left" }}>HELPER NAME</th>
-                    <th style={{ padding: "0.65rem 0.8rem", textAlign: "center" }}>TOTAL TRIPS ASSISTED</th>
-                    <th style={{ padding: "0.65rem 0.8rem", textAlign: "right" }}>AVG COMMISSION / TRIP (₱)</th>
-                    <th style={{ padding: "0.65rem 0.8rem", textAlign: "right" }}>TOTAL HELPER BIRADA EARNINGS (₱)</th>
-                    <th style={{ padding: "0.65rem 0.8rem", textAlign: "left" }}>PAYOUT SHARE</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "left" }}>HELPER NAME</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "center" }}>DAYS / TRIPS</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "right" }}>DAILY RATE (₱)</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "right" }}>BASIC PAY (₱)</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "center" }}>OT HOURS</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "right" }}>OT PAY (₱)</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "right" }}>COMMISSION (₱)</th>
+                    <th style={{ padding: "0.65rem 0.75rem", textAlign: "right" }}>TOTAL PAYROLL (₱)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {helperSummaries.length === 0 ? (
                     <tr>
-                      <td colSpan={5} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-dim)" }}>
+                      <td colSpan={8} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-dim)" }}>
                         No helper trip records found in selected range.
                       </td>
                     </tr>
                   ) : (
-                    helperSummaries.map((hs) => {
-                      const avgRate = hs.tripCount > 0 ? hs.totalBirada / hs.tripCount : 0;
-                      const percentShare = totalHelperBirada > 0 ? Math.round((hs.totalBirada / totalHelperBirada) * 100) : 0;
-                      return (
-                        <tr key={hs.helperName} style={{ borderBottom: "1px solid var(--border)" }}>
-                          <td style={{ padding: "0.65rem 0.8rem", fontWeight: 800, color: "var(--text-main)" }}>
-                            {hs.helperName}
-                          </td>
-                          <td style={{ padding: "0.65rem 0.8rem", textAlign: "center", fontWeight: 700 }}>
-                            {hs.tripCount} Trips
-                          </td>
-                          <td style={{ padding: "0.65rem 0.8rem", textAlign: "right", color: "var(--text-dim)" }}>
-                            ₱{avgRate.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </td>
-                          <td style={{ padding: "0.65rem 0.8rem", textAlign: "right", fontWeight: 900, color: "#f59e0b" }}>
-                            ₱{hs.totalBirada.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </td>
-                          <td style={{ padding: "0.65rem 0.8rem" }}>
-                            <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
-                              <div style={{ height: "8px", width: `${Math.max(6, percentShare)}%`, background: "linear-gradient(90deg, #f59e0b, #10b981)", borderRadius: "4px" }} />
-                              <span style={{ fontSize: "0.75rem", fontWeight: 800, color: "var(--text-main)" }}>
-                                {percentShare}%
-                              </span>
+                    helperSummaries.map((hs) => (
+                      <tr key={hs.helperName} style={{ borderBottom: "1px solid var(--border)" }}>
+                        <td style={{ padding: "0.65rem 0.75rem", fontWeight: 800, color: "var(--text-main)" }}>
+                          {hs.helperName}
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "center", fontWeight: 700 }}>
+                          {hs.daysWorked}d <span style={{ color: "var(--text-dim)", fontWeight: 500 }}>({hs.tripCount} trips)</span>
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "right", fontFamily: "monospace", color: hs.dailyRate > 0 ? "var(--text-main)" : "var(--text-dim)" }}>
+                          {hs.dailyRate > 0 ? `₱${fmtCurrency(hs.dailyRate)}` : "—"}
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "right", fontFamily: "monospace", fontWeight: 700 }}>
+                          ₱{fmtCurrency(hs.totalBasicPay)}
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "center" }}>
+                          <span style={{ fontWeight: 700 }}>{hs.totalOtHours}h</span>
+                          {hs.totalOtHours > 0 && hs.hourlyRate > 0 && (
+                            <div style={{ fontSize: "0.7rem", color: "var(--text-dim)" }}>
+                              @ ₱{fmtCurrency(hs.hourlyRate)}/h
                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })
+                          )}
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: "var(--primary)" }}>
+                          ₱{fmtCurrency(hs.totalOtPay)}
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: "#f59e0b" }}>
+                          ₱{fmtCurrency(hs.totalCommission)}
+                        </td>
+                        <td style={{ padding: "0.65rem 0.75rem", textAlign: "right", fontFamily: "monospace", fontWeight: 900, color: "#10b981", fontSize: "0.92rem" }}>
+                          ₱{fmtCurrency(hs.totalPayroll)}
+                        </td>
+                      </tr>
+                    ))
                   )}
                   {helperSummaries.length > 0 && (
                     <tr style={{ background: "var(--location-bg)", fontWeight: 900 }}>
-                      <td style={{ padding: "0.75rem 0.8rem" }}>TOTAL HELPER PAYROLL</td>
-                      <td style={{ padding: "0.75rem 0.8rem", textAlign: "center" }}>{helperSummaries.reduce((s, h) => s + h.tripCount, 0)} Trips</td>
-                      <td style={{ padding: "0.75rem 0.8rem", textAlign: "right" }}>-</td>
-                      <td style={{ padding: "0.75rem 0.8rem", textAlign: "right", color: "#f59e0b", fontSize: "0.95rem" }}>
-                        ₱{totalHelperBirada.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      <td style={{ padding: "0.75rem" }}>TOTAL HELPER PAYROLL</td>
+                      <td style={{ padding: "0.75rem", textAlign: "center" }}>
+                        {totalHelperDays}d ({totalHelperTrips} trips)
                       </td>
-                      <td style={{ padding: "0.75rem 0.8rem" }}>100%</td>
+                      <td style={{ padding: "0.75rem", textAlign: "right" }}>—</td>
+                      <td style={{ padding: "0.75rem", textAlign: "right", fontFamily: "monospace" }}>
+                        ₱{fmtCurrency(totalHelperBasicPay)}
+                      </td>
+                      <td style={{ padding: "0.75rem", textAlign: "center" }}>{totalHelperOtHours}h</td>
+                      <td style={{ padding: "0.75rem", textAlign: "right", fontFamily: "monospace", color: "var(--primary)" }}>
+                        ₱{fmtCurrency(totalHelperOtPay)}
+                      </td>
+                      <td style={{ padding: "0.75rem", textAlign: "right", fontFamily: "monospace", color: "#f59e0b" }}>
+                        ₱{fmtCurrency(totalHelperCommission)}
+                      </td>
+                      <td style={{ padding: "0.75rem", textAlign: "right", fontFamily: "monospace", color: "#10b981", fontSize: "0.95rem" }}>
+                        ₱{fmtCurrency(totalHelperPayroll)}
+                      </td>
                     </tr>
                   )}
                 </tbody>
@@ -384,64 +541,97 @@ export const BiradaPayrollReport: React.FC<BiradaPayrollReportProps> = ({
           </div>
         )}
 
-        {/* TAB 3: TRIP-BY-TRIP BIRADA AUDIT LOG */}
+        {/* TAB 3: TRIP-BY-TRIP PAYROLL AUDIT LOG */}
         {activeTab === "log" && (
           <div>
-            <h4 style={{ margin: "0 0 0.75rem 0", color: "var(--primary)", fontSize: "1rem", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-              📑 Trip-by-Trip Birada Audit Log
-            </h4>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.75rem" }}>
+              <h4 style={{ margin: 0, color: "var(--primary)", fontSize: "1rem", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                📑 Trip-by-Trip Commission &amp; Overtime Audit Log
+              </h4>
+              <span style={{ fontSize: "0.74rem", color: "var(--text-dim)" }}>
+                Note: Daily Basic Pay (Daily Rate × Unique Dispatch Dates) is aggregated in the Driver &amp; Helper Summary tabs.
+              </span>
+            </div>
             <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.81rem" }}>
                 <thead>
                   <tr style={{ background: "var(--location-bg)", borderBottom: "2px solid var(--border)" }}>
-                    <th style={{ padding: "0.5rem 0.65rem", textAlign: "left" }}>DISPATCH DATE</th>
-                    <th style={{ padding: "0.5rem 0.65rem", textAlign: "left" }}>WAYBILL NO.</th>
-                    <th style={{ padding: "0.5rem 0.65rem", textAlign: "left" }}>TRUCK UNIT</th>
-                    <th style={{ padding: "0.5rem 0.65rem", textAlign: "left" }}>DRIVER NAME</th>
-                    <th style={{ padding: "0.5rem 0.65rem", textAlign: "right" }}>DRIVER BIRADA (₱)</th>
-                    <th style={{ padding: "0.5rem 0.65rem", textAlign: "left" }}>HELPER NAME</th>
-                    <th style={{ padding: "0.5rem 0.65rem", textAlign: "right" }}>HELPER BIRADA (₱)</th>
-                    <th style={{ padding: "0.5rem 0.65rem", textAlign: "right" }}>TOTAL TRIP BIRADA (₱)</th>
+                    <th style={{ padding: "0.5rem 0.6rem", textAlign: "left" }}>DISPATCH DATE</th>
+                    <th style={{ padding: "0.5rem 0.6rem", textAlign: "left" }}>WAYBILL NO.</th>
+                    <th style={{ padding: "0.5rem 0.6rem", textAlign: "left" }}>TRUCK</th>
+                    <th style={{ padding: "0.5rem 0.6rem", textAlign: "left" }}>DRIVER</th>
+                    <th style={{ padding: "0.5rem 0.6rem", textAlign: "right" }}>DRIVER COMM.</th>
+                    <th style={{ padding: "0.5rem 0.6rem", textAlign: "right" }}>DRIVER OT</th>
+                    <th style={{ padding: "0.5rem 0.6rem", textAlign: "left" }}>HELPER</th>
+                    <th style={{ padding: "0.5rem 0.6rem", textAlign: "right" }}>HELPER COMM.</th>
+                    <th style={{ padding: "0.5rem 0.6rem", textAlign: "right" }}>HELPER OT</th>
+                    <th style={{ padding: "0.5rem 0.6rem", textAlign: "right" }}>TRIP COMM. + OT</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredJobs.length === 0 ? (
                     <tr>
-                      <td colSpan={8} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-dim)" }}>
+                      <td colSpan={10} style={{ padding: "1.5rem", textAlign: "center", color: "var(--text-dim)" }}>
                         No dispatch trip records found for selected filters.
                       </td>
                     </tr>
                   ) : (
                     filteredJobs.map((j) => {
-                      const dRate = j.driverRate || 0;
-                      const hRate = j.helperCommission || 0;
-                      const totalTripBirada = dRate + hRate;
+                      const dRate = Number(j.driverRate || 0);
+                      const dOtHrs = Number(j.driverOvertimeHours || 0);
+                      const dOtPay = (getDriverDailyRate(j.driverName) / 8) * dOtHrs;
+
+                      const hRate = Number(j.helperCommission || 0);
+                      const hOtHrs = Number(j.helperOvertimeHours || 0);
+                      const hOtPay = (getHelperDailyRate(j.helperName) / 8) * hOtHrs;
+
+                      const totalTripVarPay = dRate + dOtPay + hRate + hOtPay;
 
                       return (
                         <tr key={j.id} style={{ borderBottom: "1px solid var(--border)" }}>
-                          <td style={{ padding: "0.45rem 0.65rem", whiteSpace: "nowrap", fontWeight: 600 }}>
+                          <td style={{ padding: "0.45rem 0.6rem", whiteSpace: "nowrap", fontWeight: 600 }}>
                             {formatAppDateTime(j.dispatchDate)}
                           </td>
-                          <td style={{ padding: "0.45rem 0.65rem", fontWeight: 800, color: "var(--primary)" }}>
+                          <td style={{ padding: "0.45rem 0.6rem", fontWeight: 800, color: "var(--primary)" }}>
                             {j.waybillNumber}
                           </td>
-                          <td style={{ padding: "0.45rem 0.65rem" }}>
-                            <strong>{j.truckId || "TRK"}</strong> <span style={{ fontSize: "0.72rem", color: "var(--text-dim)" }}>({j.truckPlate})</span>
+                          <td style={{ padding: "0.45rem 0.6rem" }}>
+                            <strong>{j.truckPlate}</strong>
                           </td>
-                          <td style={{ padding: "0.45rem 0.65rem", fontWeight: 700 }}>
+                          <td style={{ padding: "0.45rem 0.6rem", fontWeight: 700 }}>
                             {j.driverName || "Unassigned"}
                           </td>
-                          <td style={{ padding: "0.45rem 0.65rem", textAlign: "right", fontWeight: 800, color: "#00d4ff" }}>
-                            ₱{dRate.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          <td style={{ padding: "0.45rem 0.6rem", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: "#00d4ff" }}>
+                            ₱{fmtCurrency(dRate)}
                           </td>
-                          <td style={{ padding: "0.45rem 0.65rem" }}>
+                          <td style={{ padding: "0.45rem 0.6rem", textAlign: "right", fontFamily: "monospace" }}>
+                            {dOtHrs > 0 ? (
+                              <span>
+                                <strong>₱{fmtCurrency(dOtPay)}</strong>{" "}
+                                <span style={{ fontSize: "0.72rem", color: "var(--text-dim)" }}>({dOtHrs}h)</span>
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                          <td style={{ padding: "0.45rem 0.6rem" }}>
                             {j.helperName || "—"}
                           </td>
-                          <td style={{ padding: "0.45rem 0.65rem", textAlign: "right", fontWeight: 800, color: "#f59e0b" }}>
-                            ₱{hRate.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          <td style={{ padding: "0.45rem 0.6rem", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: "#f59e0b" }}>
+                            ₱{fmtCurrency(hRate)}
                           </td>
-                          <td style={{ padding: "0.45rem 0.65rem", textAlign: "right", fontWeight: 900, color: "#10b981" }}>
-                            ₱{totalTripBirada.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          <td style={{ padding: "0.45rem 0.6rem", textAlign: "right", fontFamily: "monospace" }}>
+                            {hOtHrs > 0 ? (
+                              <span>
+                                <strong>₱{fmtCurrency(hOtPay)}</strong>{" "}
+                                <span style={{ fontSize: "0.72rem", color: "var(--text-dim)" }}>({hOtHrs}h)</span>
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                          <td style={{ padding: "0.45rem 0.6rem", textAlign: "right", fontFamily: "monospace", fontWeight: 900, color: "#10b981" }}>
+                            ₱{fmtCurrency(totalTripVarPay)}
                           </td>
                         </tr>
                       );
