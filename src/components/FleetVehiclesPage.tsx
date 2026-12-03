@@ -895,20 +895,20 @@ export default function FleetVehiclesPage({
                         <>
                           <select
                             className="form-select"
-                            disabled={!user || v.status === "In Transit"}
-                            title={!user ? "Login required to change vehicle status" : v.status === "In Transit" ? "Status is locked while vehicle is active In Transit. Update via Dispatch Board." : "Update vehicle operational status"}
+                            disabled={!user}
+                            title={!user ? "Login required to change vehicle status" : "Update vehicle operational status"}
                             style={{
                               padding: "0.3rem 0.5rem",
                               fontSize: "0.75rem",
                               width: "auto",
-                              cursor: !user || v.status === "In Transit" ? "not-allowed" : "pointer",
-                              opacity: !user || v.status === "In Transit" ? 0.6 : 1,
+                              cursor: !user ? "not-allowed" : "pointer",
+                              opacity: !user ? 0.6 : 1,
                             }}
                             value={v.status}
                             onChange={(e) => onUpdateStatus(v.id, e.target.value as TruckVehicle["status"])}
                           >
                             <option value="Available">Available</option>
-                            <option value="In Transit" disabled>In Transit (Active Dispatch)</option>
+                            {v.status === "In Transit" && <option value="In Transit">In Transit (Legacy)</option>}
                             <option value="Maintenance">Maintenance</option>
                             <option value="Reserved">Reserved</option>
                           </select>
@@ -917,7 +917,7 @@ export default function FleetVehiclesPage({
                             <button
                               type="button"
                               className="btn btn-outline"
-                              style={{ padding: "0.3rem 0.55rem", fontSize: "0.72rem" }}
+                              style={{ padding: "0.3rem 0.55rem", fontSize: "0.72rem", whiteSpace: "nowrap", flexShrink: 0 }}
                               onClick={() => handleStartEdit(v)}
                             >
                               ✏️ Edit
@@ -928,14 +928,14 @@ export default function FleetVehiclesPage({
                             <button
                               type="button"
                               className="btn btn-danger"
-                              disabled={v.status === "In Transit"}
                               style={{
                                 padding: "0.3rem 0.55rem",
                                 fontSize: "0.72rem",
-                                opacity: v.status === "In Transit" ? 0.45 : 1,
-                                cursor: v.status === "In Transit" ? "not-allowed" : "pointer",
+                                whiteSpace: "nowrap",
+                                flexShrink: 0,
+                                cursor: "pointer",
                               }}
-                              title={v.status === "In Transit" ? "Cannot retire vehicle while hauling an active dispatch ticket." : "Decommission vehicle due to total loss, breakdown, or sale"}
+                              title="Decommission vehicle due to total loss, breakdown, or sale"
                               onClick={() => handleOpenDecommissionModal(v)}
                             >
                               🛠️ Retire Truck
@@ -948,7 +948,7 @@ export default function FleetVehiclesPage({
                             <button
                               type="button"
                               className="btn btn-outline"
-                              style={{ padding: "0.3rem 0.55rem", fontSize: "0.72rem" }}
+                              style={{ padding: "0.3rem 0.55rem", fontSize: "0.72rem", whiteSpace: "nowrap", flexShrink: 0 }}
                               onClick={() => handleStartEdit(v)}
                             >
                               ✏️ Edit
