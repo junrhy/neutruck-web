@@ -263,12 +263,12 @@ export const FuelExpenseReport: React.FC<FuelExpenseReportProps> = ({
           </button>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", maxWidth: "100%", flex: "1 1 auto" }}>
           <select
             className="form-select"
             value={selectedTruckFilter}
             onChange={(e) => setSelectedTruckFilter(e.target.value)}
-            style={{ width: "190px", fontSize: "0.85rem", padding: "0.4rem 0.65rem" }}
+            style={{ flex: "1 1 160px", minWidth: 0, maxWidth: "100%", fontSize: "0.85rem", padding: "0.4rem 0.65rem" }}
           >
             <option value="ALL">All Fleet Vehicles ({vehicles.length})</option>
             {vehicles.map((v) => (
@@ -284,7 +284,7 @@ export const FuelExpenseReport: React.FC<FuelExpenseReportProps> = ({
             placeholder="Search Plate, Driver, Station, Waybill..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ width: "220px", fontSize: "0.85rem" }}
+            style={{ flex: "1 1 180px", minWidth: 0, maxWidth: "100%", fontSize: "0.85rem" }}
           />
         </div>
       </div>

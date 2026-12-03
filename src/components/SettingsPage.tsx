@@ -245,10 +245,10 @@ export default function SettingsPage({
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "260px 1fr", gap: "1.75rem", alignItems: "start" }}>
+      <div className="settings-layout">
 
         {/* Left Sidebar Menu */}
-        <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)", borderRadius: "12px", padding: "0.75rem", display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+        <div className="settings-sidebar">
           {SETTINGS_TABS.map((t) => {
             // If not admin, only show Company Profile and Appearance (hide SMS Gateway, Users & Roles, IP Whitelist, Data Backup, DB Connection, File Storage, License & Payment, and Dev Settings)
             if (
@@ -281,32 +281,25 @@ export default function SettingsPage({
               <button
                 key={t.id}
                 type="button"
+                className={`settings-tab-btn ${active ? "active" : ""}`}
                 disabled={disabled}
                 onClick={() => !disabled && setActiveTab(t.id)}
                 style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.85rem",
-                  width: "100%",
-                  padding: "0.85rem 1rem",
-                  borderRadius: "8px",
                   border: active ? "1px solid rgba(0,212,255,0.3)" : "1px solid transparent",
                   background: active ? "rgba(0,212,255,0.12)" : "transparent",
                   color: active ? "var(--primary)" : disabled ? "var(--text-dim)" : "var(--text-main)",
-                  fontSize: "0.875rem",
                   cursor: disabled ? "not-allowed" : "pointer",
-                  textAlign: "left",
                   opacity: disabled ? 0.45 : 1,
                 }}
                 title={disabled ? tabLockReason : undefined}
               >
-                <span style={{ fontSize: "1.2rem" }}>{t.icon}</span>
+                <span style={{ fontSize: "1.2rem", flexShrink: 0 }}>{t.icon}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontWeight: active ? 700 : 500 }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontWeight: active ? 700 : 500, gap: "0.35rem" }}>
                     <span>{t.label}</span>
                     {disabled && <span style={{ fontSize: "0.75rem" }}>🔒</span>}
                   </div>
-                  <div style={{ fontSize: "0.72rem", color: active ? "var(--primary)" : "var(--text-dim)", marginTop: "0.1rem", fontWeight: 400 }}>
+                  <div className="settings-tab-desc" style={{ fontSize: "0.72rem", color: active ? "var(--primary)" : "var(--text-dim)", marginTop: "0.1rem", fontWeight: 400 }}>
                     {t.desc}
                   </div>
                 </div>
@@ -316,7 +309,7 @@ export default function SettingsPage({
         </div>
 
         {/* Right Content Panel */}
-        <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)", borderRadius: "12px", padding: "1.75rem" }}>
+        <div className="settings-content-panel">
 
           {/* TAB 1: PROFILE */}
           {activeTab === "profile" && (

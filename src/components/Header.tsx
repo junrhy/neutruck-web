@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useAuth } from "../hooks/useAuth";
 
@@ -56,6 +56,23 @@ export default function Header({
 }: HeaderProps) {
   const { user, logout, hasPermission } = useAuth();
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setOpenDropdown(null);
+        setMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const toggleDropdown = (name: string) => {
+    setOpenDropdown((prev) => (prev === name ? null : name));
+  };
 
   const now = new Date();
   const dateStr = now.toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" });
@@ -83,10 +100,11 @@ export default function Header({
   const handleSelectTab = (tab: Tab) => {
     setActiveTab(tab);
     setOpenDropdown(null);
+    setMobileMenuOpen(false);
   };
 
   return (
-    <header className="header">
+    <header className="header" ref={headerRef}>
       <div className="brand-section">
         <div className="brand-logo">
           {companyLogo ? (
@@ -95,12 +113,27 @@ export default function Header({
             <span style={{ fontSize: "1.4rem" }}>🚛</span>
           )}
         </div>
-        <div>
+        <div className="brand-text">
           <div className="brand-name">{companyName}</div>
           <div className="brand-tag">{companyTagline}</div>
         </div>
       </div>
 
+      <button
+        type="button"
+        className="mobile-menu-toggle"
+        onClick={() => setMobileMenuOpen((prev) => !prev)}
+        aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+        aria-expanded={mobileMenuOpen}
+      >
+        {mobileMenuOpen ? "✕" : "☰"}
+      </button>
+
+      {mobileMenuOpen && (
+        <div className="mobile-menu-backdrop" onClick={() => setMobileMenuOpen(false)} />
+      )}
+
+      <div className={`header-menu-panel ${mobileMenuOpen ? "open" : ""}`}>
       {user && (
         <div className="nav-tabs" style={{ gap: "0.5rem" }}>
           {/* GROUP 1: OPERATIONS */}
@@ -108,14 +141,17 @@ export default function Header({
             <div
               className="nav-dropdown-wrapper"
               style={{ position: "relative" }}
-              onMouseEnter={() => setOpenDropdown("operations")}
-              onMouseLeave={() => setOpenDropdown(null)}
+              onPointerEnter={(e) => { if (e.pointerType === "mouse") setOpenDropdown("operations"); }}
+              onPointerLeave={(e) => { if (e.pointerType === "mouse") setOpenDropdown(null); }}
             >
               <button
+                type="button"
                 className={`tab-btn ${isOperationsActive ? "active" : ""}`}
-                onClick={() => handleSelectTab("dispatch")}
+                onClick={() => toggleDropdown("operations")}
+                aria-expanded={openDropdown === "operations"}
               >
-                <span className="menu-icon">🚚</span> <span>Operations</span> <span style={{ fontSize: "0.65rem", opacity: 0.7 }}>▼</span>
+                <span className="tab-btn-label"><span className="menu-icon">🚚</span> <span>Operations</span></span>
+                <span className={`dropdown-chevron ${openDropdown === "operations" ? "open" : ""}`}>▼</span>
               </button>
               {openDropdown === "operations" && (
                 <div className="nav-dropdown-menu" style={{ display: "flex" }}>
@@ -186,14 +222,17 @@ export default function Header({
             <div
               className="nav-dropdown-wrapper"
               style={{ position: "relative" }}
-              onMouseEnter={() => setOpenDropdown("billing")}
-              onMouseLeave={() => setOpenDropdown(null)}
+              onPointerEnter={(e) => { if (e.pointerType === "mouse") setOpenDropdown("billing"); }}
+              onPointerLeave={(e) => { if (e.pointerType === "mouse") setOpenDropdown(null); }}
             >
               <button
+                type="button"
                 className={`tab-btn ${isBillingActive ? "active" : ""}`}
-                onClick={() => handleSelectTab("waybills")}
+                onClick={() => toggleDropdown("billing")}
+                aria-expanded={openDropdown === "billing"}
               >
-                <span className="menu-icon">📑</span> <span>Billing &amp; Records</span> <span style={{ fontSize: "0.65rem", opacity: 0.7 }}>▼</span>
+                <span className="tab-btn-label"><span className="menu-icon">📑</span> <span>Billing &amp; Records</span></span>
+                <span className={`dropdown-chevron ${openDropdown === "billing" ? "open" : ""}`}>▼</span>
               </button>
               {openDropdown === "billing" && (
                 <div className="nav-dropdown-menu" style={{ display: "flex" }}>
@@ -228,14 +267,17 @@ export default function Header({
               <div
                 className="nav-dropdown-wrapper"
                 style={{ position: "relative" }}
-                onMouseEnter={() => setOpenDropdown("intelligence")}
-                onMouseLeave={() => setOpenDropdown(null)}
+                onPointerEnter={(e) => { if (e.pointerType === "mouse") setOpenDropdown("intelligence"); }}
+                onPointerLeave={(e) => { if (e.pointerType === "mouse") setOpenDropdown(null); }}
               >
                 <button
+                  type="button"
                   className={`tab-btn ${isAnalyticsActive ? "active" : ""}`}
-                  onClick={() => handleSelectTab("reports")}
+                  onClick={() => toggleDropdown("intelligence")}
+                  aria-expanded={openDropdown === "intelligence"}
                 >
-                  <span className="menu-icon">📊</span> <span>Intelligence</span> <span style={{ fontSize: "0.65rem", opacity: 0.7 }}>▼</span>
+                  <span className="tab-btn-label"><span className="menu-icon">📊</span> <span>Intelligence</span></span>
+                  <span className={`dropdown-chevron ${openDropdown === "intelligence" ? "open" : ""}`}>▼</span>
                 </button>
                 {openDropdown === "intelligence" && (
                   <div className="nav-dropdown-menu" style={{ display: "flex" }}>
@@ -334,16 +376,19 @@ export default function Header({
           {/* GROUP 4: DISPLAY / KIOSK */}
           {hasPermission("reports") && (
             <div
-              className="nav-dropdown-wrapper"
+              className="nav-dropdown-wrapper desktop-only"
               style={{ position: "relative" }}
-              onMouseEnter={() => setOpenDropdown("display")}
-              onMouseLeave={() => setOpenDropdown(null)}
+              onPointerEnter={(e) => { if (e.pointerType === "mouse") setOpenDropdown("display"); }}
+              onPointerLeave={(e) => { if (e.pointerType === "mouse") setOpenDropdown(null); }}
             >
               <button
+                type="button"
                 className={`tab-btn ${activeTab === "report-tv-kiosk" ? "active" : ""}`}
-                onClick={() => handleSelectTab("report-tv-kiosk")}
+                onClick={() => toggleDropdown("display")}
+                aria-expanded={openDropdown === "display"}
               >
-                <span className="menu-icon">📺</span> <span>Display</span> <span style={{ fontSize: "0.65rem", opacity: 0.7 }}>▼</span>
+                <span className="tab-btn-label"><span className="menu-icon">📺</span> <span>Display</span></span>
+                <span className={`dropdown-chevron ${openDropdown === "display" ? "open" : ""}`}>▼</span>
               </button>
               {openDropdown === "display" && (
                 <div className="nav-dropdown-menu" style={{ display: "flex" }}>
@@ -373,8 +418,8 @@ export default function Header({
 
           {/* GROUP 5: SETTINGS */}
           {hasPermission("settings") && (
-            <button className={`tab-btn ${activeTab === "settings" ? "active" : ""}`} onClick={() => handleSelectTab("settings")}>
-              <span className="menu-icon">⚙️</span> <span>Settings</span>
+            <button type="button" className={`tab-btn ${activeTab === "settings" ? "active" : ""}`} onClick={() => handleSelectTab("settings")}>
+              <span className="tab-btn-label"><span className="menu-icon">⚙️</span> <span>Settings</span></span>
             </button>
           )}
         </div>
@@ -391,7 +436,10 @@ export default function Header({
         {user ? (
           <div style={{ display: "flex", gap: "0.4rem" }}>
             <button
-              onClick={onOpenChangePassword}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenChangePassword();
+              }}
               className="btn btn-sm btn-outline"
               style={{ fontSize: "0.7rem", padding: "0.25rem 0.5rem" }}
               title="Change Account Password"
@@ -400,6 +448,7 @@ export default function Header({
             </button>
             <button
               onClick={() => {
+                setMobileMenuOpen(false);
                 logout();
                 setActiveTab("dispatch");
               }}
@@ -412,7 +461,10 @@ export default function Header({
           </div>
         ) : (
           <button
-            onClick={onOpenLogin}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onOpenLogin();
+            }}
             className="btn btn-sm btn-primary"
             style={{ fontSize: "0.7rem", padding: "0.25rem 0.5rem" }}
           >
@@ -421,6 +473,7 @@ export default function Header({
         )}
 
         <div style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--success)", boxShadow: "0 0 8px var(--success)", flexShrink: 0 }} />
+      </div>
       </div>
     </header>
   );

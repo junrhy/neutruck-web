@@ -239,6 +239,7 @@ export const TimePerformanceReport: React.FC<TimePerformanceReportProps> = ({
           <h4 style={{ margin: "0 0 0.75rem 0", color: "var(--primary)", fontSize: "1rem", textTransform: "uppercase", letterSpacing: "0.5px" }}>
             📊 Executive KPI Throughput Metrics
           </h4>
+          <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
             <thead>
               <tr style={{ background: "var(--location-bg)", borderBottom: "2px solid var(--border)" }}>
@@ -281,6 +282,7 @@ export const TimePerformanceReport: React.FC<TimePerformanceReportProps> = ({
               </tr>
             </tbody>
           </table>
+          </div>
         </div>
 
         {/* 24-Hour Distribution Breakdown */}

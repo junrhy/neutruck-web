@@ -65,7 +65,9 @@ export default function DispatchBoardPage({
   const [customEndDate, setCustomEndDate] = useState<string>("");
   const [selectedTruck, setSelectedTruck] = useState<string>("All");
   const [viewMode, setViewMode] = useState<"active" | "archived">("active");
-  const [layoutStyle, setLayoutStyle] = useState<"table" | "card" | "map">("table");
+  const [layoutStyle, setLayoutStyle] = useState<"table" | "card" | "map">(() =>
+    typeof window !== "undefined" && window.innerWidth <= 768 ? "card" : "table"
+  );
   const [showAddForm, setShowAddForm] = useState(false);
   const [prefillJob, setPrefillJob] = useState<Partial<DispatchJob> | null>(null);
   const [isReloading, setIsReloading] = useState(false);
