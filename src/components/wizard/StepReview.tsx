@@ -8,6 +8,8 @@ interface StepReviewProps {
   clientName: string;
   clientPhone: string;
   waybillNumber: string;
+  referenceNumber?: string;
+  tripType?: "Withdrawal" | "Delivery" | "Pull Out" | "Returned";
   dispatchDate?: string;
   selectedTruckId: string;
   vehicles: TruckVehicle[];
@@ -52,6 +54,8 @@ export const StepReview: React.FC<StepReviewProps> = ({
   clientName,
   clientPhone,
   waybillNumber,
+  referenceNumber,
+  tripType,
   dispatchDate,
   selectedTruckId,
   vehicles,
@@ -176,6 +180,8 @@ export const StepReview: React.FC<StepReviewProps> = ({
           <div>
             <span style={{ color: "var(--text-dim)", display: "block", fontSize: "0.75rem" }}>WAYBILL TICKET NO. &amp; DATE</span>
             <strong style={{ color: "var(--primary)" }}>{waybillNumber}</strong>
+            {tripType && <div style={{ fontSize: "0.75rem", color: "var(--primary)", fontWeight: 700 }}>🏷️ Type: {tripType}</div>}
+            {referenceNumber && <div style={{ fontSize: "0.76rem", color: "var(--text-main)", fontWeight: 600 }}>🔖 Ref: {referenceNumber}</div>}
             {dispatchDate && <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>📅 {dispatchDate}</div>}
           </div>
           <div>

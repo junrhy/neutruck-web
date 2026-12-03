@@ -125,6 +125,8 @@ if (databaseUrl) {
         ALTER TABLE neutruck.helper_profiles ADD COLUMN IF NOT EXISTS basic_pay NUMERIC(12, 2) DEFAULT 0;
         ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS driver_overtime_hours NUMERIC(8, 2) DEFAULT 0;
         ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS helper_overtime_hours NUMERIC(8, 2) DEFAULT 0;
+        ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS reference_number VARCHAR(128);
+        ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS trip_type VARCHAR(64);
       `).catch((e) => console.warn("⚠️ [Security Tables Setup Warning]", e.message));
     })
     .catch((err) => {

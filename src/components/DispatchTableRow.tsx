@@ -1,6 +1,7 @@
 import React from "react";
 import { DispatchJob, TruckVehicle } from "../types";
 import { sendWebhookEvent } from "../utils/webhook";
+import { getWaybillStatusLabel } from "../utils/statusLabels";
 import { useAuth } from "../hooks/useAuth";
 import { useDialog } from "./common/CustomDialogModal";
 
@@ -12,6 +13,7 @@ interface DispatchTableRowProps {
   onUpdateJobStatus: (id: string, status: DispatchJob["deliveryStatus"]) => Promise<void>;
   onOpenLocationModal: (job: DispatchJob) => void;
   onEditJob: (job: DispatchJob) => void;
+  onCreateFollowUp?: (job: DispatchJob) => void;
   onPrintJob: (job: DispatchJob) => void;
   onToggleArchiveJob: (id: string) => Promise<void>;
   onDeleteJob?: (id: string) => Promise<void>;
@@ -25,15 +27,15 @@ export const DispatchTableRow: React.FC<DispatchTableRowProps> = ({
   onUpdateJobStatus,
   onOpenLocationModal,
   onEditJob,
+  onCreateFollowUp,
   onPrintJob,
   onToggleArchiveJob,
   onDeleteJob,
 }) => {
   const { user, hasPermission } = useAuth();
   const { showConfirm } = useDialog();
-  const canSetInTransit = !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("delivery_status_in_transit") || hasPermission("dispatch");
-  const canSetDelivered = !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("delivery_status_delivered");
-  const canSetCancelled = !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("delivery_status_cancelled");
+  const canSetDelivered = !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("delivery_status_delivered") || hasPermission("dispatch");
+  const canSetCancelled = !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("delivery_status_cancelled") || hasPermission("dispatch");
 
   const matchedVehicle = vehicles.find((v) => v.id === j.truckId || v.plateNumber === j.truckPlate);
   const driverPhone = j.driverPhone || matchedVehicle?.driverPhone || "—";
@@ -49,8 +51,13 @@ export const DispatchTableRow: React.FC<DispatchTableRowProps> = ({
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "1.5rem", flexWrap: "wrap" }}>
               <div style={{ display: "flex", flexDirection: "column", gap: "0.1rem" }}>
-                <div style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--primary)", display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                  📄 {j.waybillNumber}
+                <div style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--primary)", display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
+                  <span>📄 {j.waybillNumber}</span>
+                  {j.tripType && (
+                    <span className="badge badge-primary" style={{ fontSize: "0.66rem", padding: "0.1rem 0.45rem" }}>
+                      {j.tripType}
+                    </span>
+                  )}
                 </div>
                 <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontFamily: "monospace" }}>
                   ID: {j.id}
@@ -114,7 +121,7 @@ export const DispatchTableRow: React.FC<DispatchTableRowProps> = ({
                 {j.deliveryStatus === "Pending" && "⏳ "}
                 {j.deliveryStatus === "Draft" && "📝 "}
                 {j.deliveryStatus === "Cancelled" && "🔴 "}
-                {j.deliveryStatus}
+                {getWaybillStatusLabel(j.deliveryStatus)}
               </span>
             </div>
           </div>
@@ -530,7 +537,13 @@ export const DispatchTableRow: React.FC<DispatchTableRowProps> = ({
                 disabled={!user}
                 title={!user ? "Login required to update dispatch status" : "Update dispatch delivery status"}
                 style={{ padding: "0.35rem 0.75rem", fontSize: "0.8rem", width: "auto", fontWeight: 700, opacity: user ? 1 : 0.65, cursor: user ? "pointer" : "not-allowed" }}
-                value={j.deliveryStatus}
+                value={
+                  j.deliveryStatus === "Draft" ||
+                  j.deliveryStatus === "Delivered" ||
+                  j.deliveryStatus === "Cancelled"
+                    ? j.deliveryStatus
+                    : "Pending"
+                }
                 onChange={(e) => {
                   const newStatus = e.target.value as DispatchJob["deliveryStatus"];
                   onUpdateJobStatus(j.id, newStatus);
@@ -538,13 +551,8 @@ export const DispatchTableRow: React.FC<DispatchTableRowProps> = ({
                 }}
               >
                 {j.deliveryStatus === "Draft" && <option value="Draft">📝 Draft</option>}
-                <option value="Pending">⏳ Pending (Booking)</option>
-                <option value="Dispatched">📦 Dispatched</option>
-                <option value="Port Queueing" disabled={!canSetInTransit}>{canSetInTransit ? "⚓ Port Withdrawal (Queueing)" : "🔒 Port Withdrawal (Queueing)"}</option>
-                <option value="Onboard RoRo" disabled={!canSetInTransit}>{canSetInTransit ? "⛴️ Onboard RoRo" : "🔒 Onboard RoRo"}</option>
-                <option value="In Transit" disabled={!canSetInTransit}>{canSetInTransit ? "🚚 In Transit (Delivery)" : "🔒 In Transit (Delivery)"}</option>
-                <option value="Returning / En Route Garage">🟠 Empty Pull Out (Returning)</option>
-                <option value="Delivered" disabled={!canSetDelivered}>{canSetDelivered ? "💚 Yard Gate In (Delivered)" : "🔒 Yard Gate In (Delivered Locked)"}</option>
+                <option value="Pending">⏳ Pending</option>
+                <option value="Delivered" disabled={!canSetDelivered}>{canSetDelivered ? "✅ Completed" : "🔒 Completed (Locked)"}</option>
                 <option value="Cancelled" disabled={!canSetCancelled}>{canSetCancelled ? "🔴 Cancelled" : "🔒 Cancelled (Locked)"}</option>
               </select>
             </div>
@@ -559,6 +567,18 @@ export const DispatchTableRow: React.FC<DispatchTableRowProps> = ({
                   onClick={() => onOpenLocationModal(j)}
                 >
                   📍 {j.currentLocation ? "Update Position" : "+ Log Position"}
+                </button>
+              )}
+
+              {user && onCreateFollowUp && j.containerNumber && j.deliveryStatus !== "Cancelled" && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  style={{ padding: "0.35rem 0.65rem", fontSize: "0.76rem" }}
+                  title={`Create next trip waybill for container ${j.containerNumber}`}
+                  onClick={() => onCreateFollowUp(j)}
+                >
+                  ➕ Next Trip
                 </button>
               )}
 

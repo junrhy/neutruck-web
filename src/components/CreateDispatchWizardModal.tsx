@@ -16,6 +16,7 @@ import { getAppNowString } from "../utils/dateUtils";
 
 interface CreateDispatchWizardModalProps {
   initialJob?: DispatchJob;
+  prefillJob?: Partial<DispatchJob>;
   jobs?: DispatchJob[];
   vehicles: TruckVehicle[];
   drivers?: DriverProfile[];
@@ -34,6 +35,7 @@ interface CreateDispatchWizardModalProps {
 
 export default function CreateDispatchWizardModal({
   initialJob,
+  prefillJob,
   jobs = [],
   vehicles,
   drivers = [],
@@ -54,17 +56,20 @@ export default function CreateDispatchWizardModal({
   const [draftSavedMessage, setDraftSavedMessage] = useState<string | null>(null);
 
   const isEditing = !!initialJob;
+  const seed = initialJob || prefillJob;
 
-  // Form State initialized with initialJob values if present
-  const [clientName, setClientName] = useState(initialJob?.clientName || "");
-  const [clientPhone, setClientPhone] = useState(initialJob?.clientPhone || "");
-  const [waybillNumber, setWaybillNumber] = useState(initialJob?.waybillNumber || `WB-${Math.floor(10000 + Math.random() * 90000)}`);
-  const [pickupLocation, setPickupLocation] = useState(initialJob?.pickupLocation || "");
+  // Form State initialized with initialJob (or prefillJob for follow-up trips) if present
+  const [clientName, setClientName] = useState(seed?.clientName || "");
+  const [clientPhone, setClientPhone] = useState(seed?.clientPhone || "");
+  const [waybillNumber, setWaybillNumber] = useState(initialJob?.waybillNumber || "");
+  const [referenceNumber, setReferenceNumber] = useState(initialJob?.referenceNumber || "");
+  const [tripType, setTripType] = useState<"Withdrawal" | "Delivery" | "Pull Out" | "Returned">(seed?.tripType || "Delivery");
+  const [pickupLocation, setPickupLocation] = useState(seed?.pickupLocation || "");
   const [dropoffLocation, setDropoffLocation] = useState(initialJob?.dropoffLocation || "");
   const [dropoffStops, setDropoffStops] = useState<DropoffStop[]>(initialJob?.dropoffStops || []);
-  const [cargoDescription, setCargoDescription] = useState(initialJob?.cargoDescription || "General Cargo");
+  const [cargoDescription, setCargoDescription] = useState(seed?.cargoDescription || "General Cargo");
   const [weightTons, setWeightTons] = useState<number | string>(initialJob?.weightTons ?? "");
-  const [vanSize, setVanSize] = useState<string>(initialJob?.vanSize || "");
+  const [vanSize, setVanSize] = useState<string>(seed?.vanSize || "");
   const [loadStatus, setLoadStatus] = useState<"Loaded" | "Empty">(initialJob?.loadStatus || "Loaded");
   const [selectedTruckId, setSelectedTruckId] = useState(initialJob?.truckId || "");
   const [selectedDriverName, setSelectedDriverName] = useState(initialJob?.driverName || "");
@@ -88,9 +93,9 @@ export default function CreateDispatchWizardModal({
   const [driverRate, setDriverRate] = useState<number | string>(initialJob?.driverRate ?? 0);
 
   // Equipment & Container Details
-  const [containerNumber, setContainerNumber] = useState(initialJob?.containerNumber || "");
-  const [trailerNumber, setTrailerNumber] = useState(initialJob?.trailerNumber || "");
-  const [sealNumber, setSealNumber] = useState(initialJob?.sealNumber || "");
+  const [containerNumber, setContainerNumber] = useState(seed?.containerNumber || "");
+  const [trailerNumber, setTrailerNumber] = useState(seed?.trailerNumber || "");
+  const [sealNumber, setSealNumber] = useState(seed?.sealNumber || "");
 
   // Pre-Trip Unit Safety Checklist Status
   const [enablePreTripInspection, setEnablePreTripInspection] = useState<boolean>(() => {
@@ -286,6 +291,8 @@ export default function CreateDispatchWizardModal({
     const jobData: Omit<DispatchJob, "id"> & { id: string } = {
       id: initialJob?.id || `JOB-${Date.now()}`,
       waybillNumber,
+      referenceNumber: referenceNumber.trim() || undefined,
+      tripType,
       clientName,
       clientPhone,
       pickupLocation,
@@ -359,6 +366,8 @@ export default function CreateDispatchWizardModal({
     const draftJobData: Omit<DispatchJob, "id"> & { id: string } = {
       id: initialJob?.id || `JOB-${Date.now()}`,
       waybillNumber: waybillNumber || `WB-DRAFT-${Math.floor(1000 + Math.random() * 9000)}`,
+      referenceNumber: referenceNumber.trim() || undefined,
+      tripType,
       clientName: clientName.trim() || "Draft Client",
       clientPhone,
       pickupLocation: pickupLocation.trim() || "Pending Origin Location",
@@ -556,6 +565,10 @@ export default function CreateDispatchWizardModal({
                 setClientPhone={setClientPhone}
                 waybillNumber={waybillNumber}
                 setWaybillNumber={setWaybillNumber}
+                referenceNumber={referenceNumber}
+                setReferenceNumber={setReferenceNumber}
+                tripType={tripType}
+                setTripType={setTripType}
                 dispatchDate={dispatchDate}
                 setDispatchDate={setDispatchDate}
                 clientSearch={clientSearch}
@@ -735,6 +748,8 @@ export default function CreateDispatchWizardModal({
             {currentStep === 11 && (
               <StepReview
                 waybillNumber={waybillNumber}
+                referenceNumber={referenceNumber}
+                tripType={tripType}
                 dispatchDate={dispatchDate}
                 clientName={clientName}
                 clientPhone={clientPhone}

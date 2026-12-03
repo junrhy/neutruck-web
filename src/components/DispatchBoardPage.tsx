@@ -7,6 +7,8 @@ import { DispatchTableRow } from "./DispatchTableRow";
 import { DispatchCard } from "./DispatchCard";
 import TrucksMapView from "./TrucksMapView";
 import { useAuth } from "../hooks/useAuth";
+import { isDateInRange, past12Months } from "./reports/reportUtils";
+import { getWaybillStatusLabel } from "../utils/statusLabels";
 
 interface DispatchBoardPageProps {
   jobs: DispatchJob[];
@@ -58,10 +60,14 @@ export default function DispatchBoardPage({
   const { user } = useAuth();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
+  const [dateRange, setDateRange] = useState<string>("all");
+  const [customStartDate, setCustomStartDate] = useState<string>("");
+  const [customEndDate, setCustomEndDate] = useState<string>("");
   const [selectedTruck, setSelectedTruck] = useState<string>("All");
   const [viewMode, setViewMode] = useState<"active" | "archived">("active");
   const [layoutStyle, setLayoutStyle] = useState<"table" | "card" | "map">("table");
   const [showAddForm, setShowAddForm] = useState(false);
+  const [prefillJob, setPrefillJob] = useState<Partial<DispatchJob> | null>(null);
   const [isReloading, setIsReloading] = useState(false);
   const [autoReload, setAutoReload] = useState(false);
 
@@ -100,6 +106,66 @@ export default function DispatchBoardPage({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  const getNextTripType = (current?: DispatchJob["tripType"]): "Withdrawal" | "Delivery" | "Pull Out" | "Returned" => {
+    if (current === "Withdrawal") return "Delivery";
+    if (current === "Delivery") return "Pull Out";
+    if (current === "Pull Out") return "Returned";
+    if (current === "Returned") return "Withdrawal";
+    return "Delivery";
+  };
+
+  const handleCreateFollowUp = (sourceJob: DispatchJob) => {
+    if (!allowAddRecord) return;
+    setPrefillJob({
+      clientName: sourceJob.clientName,
+      clientPhone: sourceJob.clientPhone,
+      containerNumber: sourceJob.containerNumber,
+      vanSize: sourceJob.vanSize,
+      cargoDescription: sourceJob.cargoDescription,
+      tripType: getNextTripType(sourceJob.tripType),
+      pickupLocation: sourceJob.dropoffLocation,
+    });
+    setShowAddForm(true);
+  };
+
+  // Active Containers (non-archived, non-cancelled containers that have not yet completed "Returned")
+  const activeContainers = (() => {
+    const map = new Map<string, { containerNumber: string; latestJob: DispatchJob; hasCompletedReturn: boolean }>();
+    jobs.forEach((j) => {
+      const cNo = j.containerNumber?.trim().toUpperCase();
+      if (!cNo || j.isArchived || j.deliveryStatus === "Cancelled") return;
+      const existing = map.get(cNo);
+      const isReturnedDone = j.tripType === "Returned" && j.deliveryStatus === "Delivered";
+      if (!existing) {
+        map.set(cNo, { containerNumber: cNo, latestJob: j, hasCompletedReturn: isReturnedDone });
+      } else {
+        if (isReturnedDone) existing.hasCompletedReturn = true;
+        if ((j.dispatchDate || "") >= (existing.latestJob.dispatchDate || "")) {
+          existing.latestJob = j;
+        }
+      }
+    });
+    return Array.from(map.values())
+      .filter((item) => !item.hasCompletedReturn)
+      .sort((a, b) => a.containerNumber.localeCompare(b.containerNumber));
+  })();
+
+  // Smart Search Container Context (when user types a container number in search)
+  const trimmedSearch = search.trim();
+  const matchedContainerJobs =
+    trimmedSearch.length >= 3
+      ? jobs
+          .filter(
+            (j) =>
+              !j.isArchived &&
+              j.deliveryStatus !== "Cancelled" &&
+              j.containerNumber &&
+              j.containerNumber.toLowerCase().includes(trimmedSearch.toLowerCase())
+          )
+          .sort((a, b) => (b.dispatchDate || "").localeCompare(a.dispatchDate || ""))
+      : [];
+  const latestMatchedContainerJob = matchedContainerJobs[0] || null;
+
   const allTruckPlates = Array.from(
     new Set([
       ...vehicles.map((v) => v.plateNumber),
@@ -109,29 +175,97 @@ export default function DispatchBoardPage({
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b));
 
-  const filteredJobs = jobs.filter((j) => {
+  const dateFilteredJobs = jobs.filter((j) =>
+    isDateInRange(j.dispatchDate, dateRange, customStartDate, customEndDate)
+  );
+
+  const filteredJobs = dateFilteredJobs.filter((j) => {
     const isArchived = j.isArchived === true;
     const matchesView = viewMode === "archived" ? isArchived : !isArchived;
     const query = search.toLowerCase();
     const matchesSearch =
       j.clientName.toLowerCase().includes(query) ||
       j.waybillNumber.toLowerCase().includes(query) ||
+      (j.referenceNumber && j.referenceNumber.toLowerCase().includes(query)) ||
       j.truckPlate.toLowerCase().includes(query) ||
       j.driverName.toLowerCase().includes(query) ||
       (j.driverPhone && j.driverPhone.toLowerCase().includes(query)) ||
       (j.cargoDescription && j.cargoDescription.toLowerCase().includes(query)) ||
+      (j.containerNumber && j.containerNumber.toLowerCase().includes(query)) ||
+      (j.trailerNumber && j.trailerNumber.toLowerCase().includes(query)) ||
+      (j.sealNumber && j.sealNumber.toLowerCase().includes(query)) ||
       j.pickupLocation.toLowerCase().includes(query) ||
       j.dropoffLocation.toLowerCase().includes(query) ||
       (j.roroRoute && j.roroRoute.toLowerCase().includes(query));
-    const matchesStatus = statusFilter === "All" || j.deliveryStatus === statusFilter;
+    const matchesStatus =
+      statusFilter === "All" ||
+      (statusFilter === "Pending"
+        ? j.deliveryStatus !== "Delivered" && j.deliveryStatus !== "Cancelled" && j.deliveryStatus !== "Draft"
+        : j.deliveryStatus === statusFilter);
     const matchesTruck = selectedTruck === "All" || j.truckPlate === selectedTruck;
     return matchesView && matchesSearch && matchesStatus && matchesTruck;
   });
 
-  const availableTrucks = vehicles.filter((v) => v.status === "Available");
-
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+      {/* 0. TOP DATE RANGE FILTER BAR */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          <span style={{ fontSize: "0.8rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px", color: "var(--text-muted)" }}>
+            📊 Overview
+          </span>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+          <select
+            className="form-select"
+            value={dateRange}
+            onChange={(e) => setDateRange(e.target.value)}
+            style={{
+              height: "36px",
+              minWidth: "165px",
+              fontSize: "0.84rem",
+            }}
+            title="Filter dispatches and stats by date"
+          >
+            <option value="all">🌐 All Time</option>
+            <option value="today">📅 Today</option>
+            <option value="yesterday">📅 Yesterday</option>
+            <option value="this_week">📆 This Week</option>
+            <option value="this_quarter">📊 This Quarter</option>
+            <option value="this_year">🗓️ This Year</option>
+            <optgroup label="By Month">
+              {past12Months.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </optgroup>
+            <option value="custom">✏️ Custom Range...</option>
+          </select>
+
+          {dateRange === "custom" && (
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+              <input
+                type="date"
+                className="form-input"
+                value={customStartDate}
+                onChange={(e) => setCustomStartDate(e.target.value)}
+                style={{ height: "36px", fontSize: "0.8rem" }}
+              />
+              <span style={{ color: "var(--text-dim)", fontSize: "0.8rem" }}>to</span>
+              <input
+                type="date"
+                className="form-input"
+                value={customEndDate}
+                onChange={(e) => setCustomEndDate(e.target.value)}
+                style={{ height: "36px", fontSize: "0.8rem" }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* 1. TOP KPI METRICS GRID */}
       <div
         style={{
@@ -171,10 +305,10 @@ export default function DispatchBoardPage({
           </div>
           <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
             <span style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px", color: "var(--text-muted)" }}>
-              Active Trips
+              Pending Trips
             </span>
             <span style={{ fontSize: "1.45rem", fontWeight: 800, color: "var(--text-main)", marginTop: "0.15rem" }}>
-              {jobs.filter((j) => j.deliveryStatus === "In Transit" || j.deliveryStatus === "Dispatched" || j.deliveryStatus === "Port Queueing" || j.deliveryStatus === "Onboard RoRo").length}
+              {dateFilteredJobs.filter((j) => !j.isArchived && j.deliveryStatus !== "Delivered" && j.deliveryStatus !== "Cancelled" && j.deliveryStatus !== "Draft").length}
             </span>
           </div>
         </div>
@@ -210,49 +344,10 @@ export default function DispatchBoardPage({
           </div>
           <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
             <span style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px", color: "var(--text-muted)" }}>
-              Delivered
+              Completed
             </span>
             <span style={{ fontSize: "1.45rem", fontWeight: 800, color: "var(--success, #10b981)", marginTop: "0.15rem" }}>
-              {jobs.filter((j) => j.deliveryStatus === "Delivered").length}
-            </span>
-          </div>
-        </div>
-
-        {/* Card 3: Fleet Ready */}
-        <div
-          style={{
-            background: "var(--bg-card)",
-            border: "1px solid var(--border)",
-            borderRadius: "var(--radius, 12px)",
-            padding: "1rem 1.15rem",
-            display: "flex",
-            alignItems: "center",
-            gap: "0.85rem",
-            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.04)",
-          }}
-        >
-          <div
-            style={{
-              width: "46px",
-              height: "46px",
-              borderRadius: "12px",
-              background: "rgba(168, 85, 247, 0.12)",
-              color: "var(--purple, #a855f7)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "1.5rem",
-              flexShrink: 0,
-            }}
-          >
-            🚚
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-            <span style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px", color: "var(--text-muted)" }}>
-              Fleet Ready
-            </span>
-            <span style={{ fontSize: "1.45rem", fontWeight: 800, color: "var(--text-main)", marginTop: "0.15rem" }}>
-              {availableTrucks.length} <span style={{ fontSize: "0.95rem", fontWeight: 600, color: "var(--text-muted)" }}>/ {vehicles.length}</span>
+              {dateFilteredJobs.filter((j) => !j.isArchived && j.deliveryStatus === "Delivered").length}
             </span>
           </div>
         </div>
@@ -291,7 +386,7 @@ export default function DispatchBoardPage({
               Freight Revenue
             </span>
             <span style={{ fontSize: "1.45rem", fontWeight: 800, color: "var(--text-main)", marginTop: "0.15rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              ₱{jobs
+              ₱{dateFilteredJobs
                 .filter((j) => j.deliveryStatus !== "Cancelled" && j.deliveryStatus !== "Draft")
                 .reduce((sum, j) => {
                   const primaryFee = j.freightFee || 0;
@@ -337,13 +432,14 @@ export default function DispatchBoardPage({
               Trip Expenses
             </span>
             <span style={{ fontSize: "1.45rem", fontWeight: 800, color: "var(--warning, #f59e0b)", marginTop: "0.15rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              ₱{jobs
+              ₱{dateFilteredJobs
                 .filter((j) => j.deliveryStatus !== "Cancelled" && j.deliveryStatus !== "Draft")
                 .reduce((sum, j) => {
                   const driver = j.driverRate || 0;
+                  const helper = j.helperCommission || 0;
                   const fuel = (j.fuelAllowance || 0) + (j.hasReturnTrip ? (j.returnFuelAllowance || 0) : 0);
                   const roro = (j.roroTicketFee || 0) + (j.hasReturnTrip ? (j.returnRoroTicketFee || 0) : 0);
-                  return sum + driver + fuel + roro;
+                  return sum + driver + helper + fuel + roro;
                 }, 0)
                 .toLocaleString()}
             </span>
@@ -515,7 +611,10 @@ export default function DispatchBoardPage({
                 className="btn btn-primary"
                 disabled={!allowAddRecord}
                 onClick={() => {
-                  if (allowAddRecord) setShowAddForm(true);
+                  if (allowAddRecord) {
+                    setPrefillJob(null);
+                    setShowAddForm(true);
+                  }
                 }}
                 title={!allowAddRecord ? "Adding new records is disabled by your license permissions" : "Create new dispatch job"}
                 style={{
@@ -555,7 +654,7 @@ export default function DispatchBoardPage({
             <input
               type="text"
               className="form-input"
-              placeholder="Search by waybill, plate, driver, client, cargo, route..."
+              placeholder="Search by waybill, container, plate, driver, client, cargo, route..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               style={{
@@ -586,6 +685,32 @@ export default function DispatchBoardPage({
             )}
           </div>
 
+          {/* Active Containers Quick-Filter Dropdown */}
+          {activeContainers.length > 0 && (
+            <select
+              className="form-select"
+              value={
+                activeContainers.some((c) => c.containerNumber === search.trim().toUpperCase())
+                  ? search.trim().toUpperCase()
+                  : ""
+              }
+              onChange={(e) => setSearch(e.target.value)}
+              style={{
+                height: "38px",
+                minWidth: "185px",
+                fontSize: "0.84rem",
+              }}
+              title="Jump to an active container number"
+            >
+              <option value="">📦 Active Containers ({activeContainers.length})</option>
+              {activeContainers.map((c) => (
+                <option key={c.containerNumber} value={c.containerNumber}>
+                  {c.containerNumber} — {c.latestJob.tripType || "Delivery"} ({getWaybillStatusLabel(c.latestJob.deliveryStatus)})
+                </option>
+              ))}
+            </select>
+          )}
+
           {/* Status Dropdown */}
           <select
             className="form-select"
@@ -600,12 +725,7 @@ export default function DispatchBoardPage({
             <option value="All">All Statuses</option>
             <option value="Draft">Draft</option>
             <option value="Pending">Pending</option>
-            <option value="Dispatched">Dispatched</option>
-            <option value="Port Queueing">Port Queueing</option>
-            <option value="Onboard RoRo">Onboard RoRo</option>
-            <option value="In Transit">In Transit</option>
-            <option value="Delivered">Delivered</option>
-            <option value="Returning / En Route Garage">Returning / Garage</option>
+            <option value="Delivered">Completed</option>
             <option value="Cancelled">Cancelled</option>
           </select>
 
@@ -708,6 +828,64 @@ export default function DispatchBoardPage({
             </button>
           </div>
         </div>
+
+        {/* Smart Search-to-Create Container Banner */}
+        {user && allowAddRecord && trimmedSearch.length >= 3 && (latestMatchedContainerJob || filteredJobs.length === 0) && (
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "0.75rem",
+              flexWrap: "wrap",
+              padding: "0.6rem 0.9rem",
+              borderRadius: "8px",
+              background: "var(--primary-alpha, rgba(2, 132, 199, 0.08))",
+              border: "1px dashed var(--primary)",
+              fontSize: "0.82rem",
+            }}
+          >
+            {latestMatchedContainerJob ? (
+              <>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", color: "var(--text-main)" }}>
+                  <span>📦</span>
+                  <strong>{latestMatchedContainerJob.containerNumber}</strong>
+                  <span style={{ color: "var(--text-dim)" }}>
+                    — Last: <strong>{latestMatchedContainerJob.tripType || "Delivery"}</strong> ({getWaybillStatusLabel(latestMatchedContainerJob.deliveryStatus)}) • Client: <strong>{latestMatchedContainerJob.clientName}</strong>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  style={{ fontSize: "0.76rem", padding: "0.3rem 0.75rem", whiteSpace: "nowrap" }}
+                  onClick={() => handleCreateFollowUp(latestMatchedContainerJob)}
+                >
+                  ➕ Create {getNextTripType(latestMatchedContainerJob.tripType)} Waybill
+                </button>
+              </>
+            ) : (
+              <>
+                <div style={{ color: "var(--text-main)" }}>
+                  📦 No waybills found for <strong>&ldquo;{trimmedSearch.toUpperCase()}&rdquo;</strong> yet.
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  style={{ fontSize: "0.76rem", padding: "0.3rem 0.75rem", whiteSpace: "nowrap" }}
+                  onClick={() => {
+                    setPrefillJob({
+                      containerNumber: trimmedSearch.toUpperCase(),
+                      tripType: "Withdrawal",
+                    });
+                    setShowAddForm(true);
+                  }}
+                >
+                  ➕ Create Withdrawal Waybill for {trimmedSearch.toUpperCase()}
+                </button>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Integrated Quick Truck Filter Strip */}
         {allTruckPlates.length > 0 && (
@@ -848,6 +1026,7 @@ export default function DispatchBoardPage({
       {/* Create Dispatch Ticket Wizard Modal */}
       {showAddForm && (
         <CreateDispatchWizardModal
+          prefillJob={prefillJob || undefined}
           jobs={jobs}
           vehicles={vehicles}
           drivers={drivers}
@@ -856,7 +1035,10 @@ export default function DispatchBoardPage({
           roroRoutes={roroRoutes}
           origins={origins}
           destinations={destinations}
-          onClose={() => setShowAddForm(false)}
+          onClose={() => {
+            setShowAddForm(false);
+            setPrefillJob(null);
+          }}
           onOpenClientsPage={onOpenClientsPage}
           onOpenRoroPage={onOpenRoroPage}
           onOpenDestinationsPage={onOpenDestinationsPage}
@@ -868,6 +1050,7 @@ export default function DispatchBoardPage({
             await onAddJob(newJob);
             sendWebhookEvent("dispatch.created", newJob);
             setShowAddForm(false);
+            setPrefillJob(null);
           }}
         />
       )}
@@ -991,6 +1174,7 @@ export default function DispatchBoardPage({
                     setLocationInput(job.currentLocation || "");
                   }}
                   onEditJob={(job) => setEditingJob(job)}
+                  onCreateFollowUp={handleCreateFollowUp}
                   onPrintJob={(job) => setPrintableJob(job)}
                   onToggleArchiveJob={onToggleArchiveJob}
                   onDeleteJob={onDeleteJob}
@@ -1027,6 +1211,7 @@ export default function DispatchBoardPage({
                     setLocationInput(job.currentLocation || "");
                   }}
                   onEditJob={(job) => setEditingJob(job)}
+                  onCreateFollowUp={handleCreateFollowUp}
                   onPrintJob={(job) => setPrintableJob(job)}
                   onToggleArchiveJob={onToggleArchiveJob}
                   onDeleteJob={onDeleteJob}

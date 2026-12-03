@@ -1455,9 +1455,13 @@ export default function App() {
               await database.execute("ALTER TABLE neutruck.helper_profiles ADD COLUMN IF NOT EXISTS basic_pay NUMERIC(12, 2) DEFAULT 0").catch(() => {});
               await database.execute("ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS driver_overtime_hours NUMERIC(8, 2) DEFAULT 0").catch(() => {});
               await database.execute("ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS helper_overtime_hours NUMERIC(8, 2) DEFAULT 0").catch(() => {});
+              await database.execute("ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS reference_number VARCHAR(128)").catch(() => {});
+              await database.execute("ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS trip_type VARCHAR(64)").catch(() => {});
             } else {
               await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN driver_overtime_hours NUMERIC DEFAULT 0").catch(() => {});
               await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN helper_overtime_hours NUMERIC DEFAULT 0").catch(() => {});
+              await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN reference_number TEXT").catch(() => {});
+              await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN trip_type TEXT").catch(() => {});
             }
 
             const [
@@ -1604,6 +1608,8 @@ export default function App() {
               setJobs(dbJobs.map((j) => ({
                 id: j.id,
                 waybillNumber: j.waybill_number,
+                referenceNumber: j.reference_number || undefined,
+                tripType: j.trip_type || undefined,
                 clientName: j.client_name,
                 clientPhone: j.client_phone || "",
                 pickupLocation: j.pickup_location,
@@ -1965,12 +1971,12 @@ export default function App() {
               truck_unit_checklist, fuel_management, is_inter_island, roro_route, roro_ticket_fee, shipping_line,
               roro_legs, has_return_trip, return_destination, return_cargo_type, return_payer, return_freight_fee,
               return_fuel_allowance, return_roro_ticket_fee, return_roro_legs, current_location, last_location_update, is_archived,
-              driver_overtime_hours, helper_overtime_hours
+              driver_overtime_hours, helper_overtime_hours, reference_number, trip_type
             ) VALUES (
               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
               $22, $23, $24, $25, $26, $27::jsonb, $28::jsonb, $29::jsonb, ($30 = 1), $31, $32, $33, $34::jsonb, ($35 = 1),
-              $36, $37, $38, $39, $40, $41, $42::jsonb, $43, $44, ($45 = 1), $46, $47
-            ) ON CONFLICT (id) DO UPDATE SET delivery_status = EXCLUDED.delivery_status, driver_overtime_hours = EXCLUDED.driver_overtime_hours, helper_overtime_hours = EXCLUDED.helper_overtime_hours`
+              $36, $37, $38, $39, $40, $41, $42::jsonb, $43, $44, ($45 = 1), $46, $47, $48, $49
+            ) ON CONFLICT (id) DO UPDATE SET delivery_status = EXCLUDED.delivery_status, driver_overtime_hours = EXCLUDED.driver_overtime_hours, helper_overtime_hours = EXCLUDED.helper_overtime_hours, reference_number = EXCLUDED.reference_number, trip_type = EXCLUDED.trip_type`
           : `INSERT INTO dispatch_jobs (
               id, waybill_number, client_name, client_phone, pickup_location, dropoff_location, cargo_description,
               weight_tons, van_size, truck_id, truck_plate, driver_name, driver_phone, helper_name, helper_phone,
@@ -1979,12 +1985,12 @@ export default function App() {
               truck_unit_checklist, fuel_management, is_inter_island, roro_route, roro_ticket_fee, shipping_line,
               roro_legs, has_return_trip, return_destination, return_cargo_type, return_payer, return_freight_fee,
               return_fuel_allowance, return_roro_ticket_fee, return_roro_legs, current_location, last_location_update, is_archived,
-              driver_overtime_hours, helper_overtime_hours
+              driver_overtime_hours, helper_overtime_hours, reference_number, trip_type
             ) VALUES (
               ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
               ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-              ?, ?, ?, ?, ?, ?, ?
-            ) ON CONFLICT(id) DO UPDATE SET delivery_status = excluded.delivery_status, driver_overtime_hours = excluded.driver_overtime_hours, helper_overtime_hours = excluded.helper_overtime_hours`;
+              ?, ?, ?, ?, ?, ?, ?, ?, ?
+            ) ON CONFLICT(id) DO UPDATE SET delivery_status = excluded.delivery_status, driver_overtime_hours = excluded.driver_overtime_hours, helper_overtime_hours = excluded.helper_overtime_hours, reference_number = excluded.reference_number, trip_type = excluded.trip_type`;
 
         const binds = [
           job.id, job.waybillNumber, job.clientName, job.clientPhone || null, job.pickupLocation, job.dropoffLocation, job.cargoDescription,
@@ -2002,7 +2008,7 @@ export default function App() {
           job.returnFuelAllowance || 0, job.returnRoroTicketFee || 0,
           job.returnRoroLegs ? JSON.stringify(job.returnRoroLegs) : null,
           job.currentLocation || null, job.lastLocationUpdate || null, job.isArchived ? 1 : 0,
-          Number(job.driverOvertimeHours) || 0, Number(job.helperOvertimeHours) || 0
+          Number(job.driverOvertimeHours) || 0, Number(job.helperOvertimeHours) || 0, job.referenceNumber || null, job.tripType || null
         ];
 
         await db.execute(sql, binds);
@@ -2070,8 +2076,8 @@ export default function App() {
               roro_route = $30, roro_ticket_fee = $31, shipping_line = $32, roro_legs = $33::jsonb, has_return_trip = ($34 = 1),
               return_destination = $35, return_cargo_type = $36, return_payer = $37, return_freight_fee = $38,
               return_fuel_allowance = $39, return_roro_ticket_fee = $40, return_roro_legs = $41::jsonb, current_location = $42,
-              last_location_update = $43, is_archived = ($44 = 1), driver_overtime_hours = $45, helper_overtime_hours = $46, updated_at = CURRENT_TIMESTAMP
-            WHERE id = $47`
+              last_location_update = $43, is_archived = ($44 = 1), driver_overtime_hours = $45, helper_overtime_hours = $46, reference_number = $47, trip_type = $48, updated_at = CURRENT_TIMESTAMP
+            WHERE id = $49`
           : `UPDATE dispatch_jobs SET
               waybill_number = ?, client_name = ?, client_phone = ?, pickup_location = ?, dropoff_location = ?,
               cargo_description = ?, weight_tons = ?, van_size = ?, truck_id = ?, truck_plate = ?,
@@ -2082,7 +2088,7 @@ export default function App() {
               roro_route = ?, roro_ticket_fee = ?, shipping_line = ?, roro_legs = ?, has_return_trip = ?,
               return_destination = ?, return_cargo_type = ?, return_payer = ?, return_freight_fee = ?,
               return_fuel_allowance = ?, return_roro_ticket_fee = ?, return_roro_legs = ?, current_location = ?,
-              last_location_update = ?, is_archived = ?, driver_overtime_hours = ?, helper_overtime_hours = ?, updated_at = CURRENT_TIMESTAMP
+              last_location_update = ?, is_archived = ?, driver_overtime_hours = ?, helper_overtime_hours = ?, reference_number = ?, trip_type = ?, updated_at = CURRENT_TIMESTAMP
             WHERE id = ?`;
 
         const binds = [
@@ -2102,7 +2108,7 @@ export default function App() {
           updatedJob.returnFuelAllowance || 0, updatedJob.returnRoroTicketFee || 0,
           updatedJob.returnRoroLegs ? JSON.stringify(updatedJob.returnRoroLegs) : null,
           updatedJob.currentLocation || null, updatedJob.lastLocationUpdate || null, updatedJob.isArchived ? 1 : 0,
-          Number(updatedJob.driverOvertimeHours) || 0, Number(updatedJob.helperOvertimeHours) || 0, updatedJob.id
+          Number(updatedJob.driverOvertimeHours) || 0, Number(updatedJob.helperOvertimeHours) || 0, updatedJob.referenceNumber || null, updatedJob.tripType || null, updatedJob.id
         ];
 
         await db.execute(sql, binds);

@@ -83,6 +83,8 @@ CREATE TABLE IF NOT EXISTS neutruck.truck_vehicles (
 CREATE TABLE IF NOT EXISTS neutruck.dispatch_jobs (
     id VARCHAR(64) PRIMARY KEY,
     waybill_number VARCHAR(64) NOT NULL UNIQUE,
+    reference_number VARCHAR(128),
+    trip_type VARCHAR(64),
     client_name VARCHAR(255) NOT NULL,
     client_phone VARCHAR(64),
     pickup_location TEXT NOT NULL,
@@ -427,6 +429,8 @@ ALTER TABLE neutruck.driver_profiles ADD COLUMN IF NOT EXISTS basic_pay NUMERIC(
 ALTER TABLE neutruck.helper_profiles ADD COLUMN IF NOT EXISTS basic_pay NUMERIC(12, 2) DEFAULT 0;
 ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS driver_overtime_hours NUMERIC(8, 2) DEFAULT 0;
 ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS helper_overtime_hours NUMERIC(8, 2) DEFAULT 0;
+ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS reference_number VARCHAR(128);
+ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS trip_type VARCHAR(64);
 
 -- IP Access Whitelist & System Security Settings
 CREATE TABLE IF NOT EXISTS neutruck.allowed_ips (
