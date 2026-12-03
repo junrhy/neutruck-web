@@ -1,10 +1,12 @@
 import React, { useState } from "react";
-import { DispatchJob, TruckVehicle } from "../../types";
+import { DispatchJob, TruckVehicle, DriverProfile, HelperProfile } from "../../types";
 import { ReportHeader, isDateInRange } from "./reportUtils";
 
 interface WingvanTripReportProps {
   jobs: DispatchJob[];
   vehicles: TruckVehicle[];
+  drivers?: DriverProfile[];
+  helpers?: HelperProfile[];
   companyName: string;
   companyLogo?: string;
   sigPreparedBy?: string;
@@ -18,6 +20,8 @@ interface WingvanTripReportProps {
 export const WingvanTripReport: React.FC<WingvanTripReportProps> = ({
   jobs,
   vehicles,
+  drivers = [],
+  helpers = [],
   companyName,
   companyLogo,
   sigPreparedBy = "Operations Staff",
@@ -97,12 +101,78 @@ export const WingvanTripReport: React.FC<WingvanTripReportProps> = ({
     return dateB.localeCompare(dateA);
   });
 
+  // Lookup maps for Daily Basic Pay
+  const driverBasicPayMap = new Map<string, number>();
+  drivers.forEach((d) => {
+    if (d.name?.trim()) driverBasicPayMap.set(d.name.trim().toLowerCase(), Number(d.basicPay || 0));
+  });
+  const helperBasicPayMap = new Map<string, number>();
+  helpers.forEach((h) => {
+    if (h.name?.trim()) helperBasicPayMap.set(h.name.trim().toLowerCase(), Number(h.basicPay || 0));
+  });
+
+  const getDriverDailyRate = (name?: string) =>
+    name?.trim() ? driverBasicPayMap.get(name.trim().toLowerCase()) || 0 : 0;
+  const getHelperDailyRate = (name?: string) =>
+    name?.trim() ? helperBasicPayMap.get(name.trim().toLowerCase()) || 0 : 0;
+
+  // Compute per-row payroll (Daily Basic Pay counted once per unique crew + date; OT = (Daily ÷ 8) × OT Hrs)
+  const seenDriverDate = new Set<string>();
+  const seenHelperDate = new Set<string>();
+
+  const rowPayrolls = sortedJobs.map((j) => {
+    const dateKey = j.dispatchDate ? j.dispatchDate.trim().substring(0, 10) : "unknown";
+    const dKey = j.driverName?.trim() ? `${j.driverName.trim().toLowerCase()}::${dateKey}` : "";
+    const hKey = j.helperName?.trim() ? `${j.helperName.trim().toLowerCase()}::${dateKey}` : "";
+
+    const dDaily = getDriverDailyRate(j.driverName);
+    const hDaily = getHelperDailyRate(j.helperName);
+
+    const dBasic = dKey && !seenDriverDate.has(dKey) ? dDaily : 0;
+    if (dKey) seenDriverDate.add(dKey);
+
+    const hBasic = hKey && !seenHelperDate.has(hKey) ? hDaily : 0;
+    if (hKey) seenHelperDate.add(hKey);
+
+    const dOtHrs = Number(j.driverOvertimeHours || 0);
+    const hOtHrs = Number(j.helperOvertimeHours || 0);
+    const dOtPay = (dDaily / 8) * dOtHrs;
+    const hOtPay = (hDaily / 8) * hOtHrs;
+
+    const dComm = Number(j.driverRate || 0);
+    const hComm = Number(j.helperCommission || 0);
+
+    const driverPay = dBasic + dOtPay + dComm;
+    const helperPay = hBasic + hOtPay + hComm;
+    const netPay = driverPay + helperPay;
+
+    return {
+      dBasic,
+      hBasic,
+      rowBasic: dBasic + hBasic,
+      dOtHrs,
+      hOtHrs,
+      rowOtHrs: dOtHrs + hOtHrs,
+      dOtPay,
+      hOtPay,
+      rowOtPay: dOtPay + hOtPay,
+      dComm,
+      hComm,
+      driverPay,
+      helperPay,
+      netPay,
+    };
+  });
+
   // Calculate Aggregates
   const totalTrips = sortedJobs.length;
   const totalFreightFee = sortedJobs.reduce((sum, j) => sum + (j.freightFee || 0), 0);
   const totalFuelAllowance = sortedJobs.reduce((sum, j) => sum + (j.fuelAllowance || 0), 0);
-  const totalDriverPay = sortedJobs.reduce((sum, j) => sum + (j.driverRate || 0), 0);
-  const totalHelperPay = sortedJobs.reduce((sum, j) => sum + (j.helperCommission || 0), 0);
+  const totalBasicPay = rowPayrolls.reduce((sum, r) => sum + r.rowBasic, 0);
+  const totalOtHours = rowPayrolls.reduce((sum, r) => sum + r.rowOtHrs, 0);
+  const totalOtPay = rowPayrolls.reduce((sum, r) => sum + r.rowOtPay, 0);
+  const totalDriverPay = rowPayrolls.reduce((sum, r) => sum + r.driverPay, 0);
+  const totalHelperPay = rowPayrolls.reduce((sum, r) => sum + r.helperPay, 0);
   const totalPayroll = totalDriverPay + totalHelperPay;
 
   // Calculate total liters & KM
@@ -504,6 +574,8 @@ export const WingvanTripReport: React.FC<WingvanTripReportProps> = ({
                 <th style={{ padding: "0.6rem 0.5rem", textAlign: "right" }}>Pesos (₱/L)</th>
                 <th style={{ padding: "0.6rem 0.5rem", textAlign: "right" }}>Amount (₱)</th>
                 <th style={{ padding: "0.6rem 0.5rem", textAlign: "center" }}>Trips</th>
+                <th style={{ padding: "0.6rem 0.5rem", textAlign: "right" }}>Basic Pay</th>
+                <th style={{ padding: "0.6rem 0.5rem", textAlign: "right" }}>OT (Hrs / ₱)</th>
                 <th style={{ padding: "0.6rem 0.5rem", textAlign: "right" }}>Driver Pay</th>
                 <th style={{ padding: "0.6rem 0.5rem", textAlign: "right" }}>Helper Pay</th>
                 <th style={{ padding: "0.6rem 0.5rem", textAlign: "right" }}>Net Pay</th>
@@ -512,12 +584,12 @@ export const WingvanTripReport: React.FC<WingvanTripReportProps> = ({
             <tbody>
               {sortedJobs.length === 0 ? (
                 <tr>
-                  <td colSpan={16} style={{ textAlign: "center", padding: "2rem", color: "var(--text-dim)" }}>
+                  <td colSpan={18} style={{ textAlign: "center", padding: "2rem", color: "var(--text-dim)" }}>
                     No wingvan haulage dispatches found matching the filter criteria.
                   </td>
                 </tr>
               ) : (
-                sortedJobs.map((j) => {
+                sortedJobs.map((j, idx) => {
                   const liters =
                     j.fuelManagement?.initialLiters ||
                     (j.fuelAllowance && j.fuelManagement?.pricePerLiter
@@ -529,9 +601,7 @@ export const WingvanTripReport: React.FC<WingvanTripReportProps> = ({
                     (liters > 0 ? j.fuelAllowance / liters : 0);
 
                   const km = j.fuelManagement?.distanceKm || 0;
-                  const driverPay = j.driverRate || 0;
-                  const helperPay = j.helperCommission || 0;
-                  const netPay = driverPay + helperPay;
+                  const pay = rowPayrolls[idx];
 
                   return (
                     <tr key={j.id} style={{ borderBottom: "1px solid var(--border)" }}>
@@ -564,14 +634,27 @@ export const WingvanTripReport: React.FC<WingvanTripReportProps> = ({
                         {j.fuelAllowance ? formatCurrency(j.fuelAllowance) : "₱0.00"}
                       </td>
                       <td style={{ padding: "0.55rem 0.5rem", textAlign: "center" }}>1</td>
+                      <td style={{ padding: "0.55rem 0.5rem", textAlign: "right", fontWeight: 600 }}>
+                        {formatCurrency(pay.rowBasic)}
+                      </td>
+                      <td style={{ padding: "0.55rem 0.5rem", textAlign: "right", whiteSpace: "nowrap" }}>
+                        {pay.rowOtHrs > 0 ? (
+                          <div>
+                            <strong style={{ color: "var(--primary)" }}>{formatCurrency(pay.rowOtPay)}</strong>
+                            <div style={{ fontSize: "0.66rem", color: "var(--text-dim)" }}>{pay.rowOtHrs}h</div>
+                          </div>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                       <td style={{ padding: "0.55rem 0.5rem", textAlign: "right", color: "#2563eb", fontWeight: 600 }}>
-                        {formatCurrency(driverPay)}
+                        {formatCurrency(pay.driverPay)}
                       </td>
                       <td style={{ padding: "0.55rem 0.5rem", textAlign: "right", color: "#7c3aed", fontWeight: 600 }}>
-                        {formatCurrency(helperPay)}
+                        {formatCurrency(pay.helperPay)}
                       </td>
                       <td style={{ padding: "0.55rem 0.5rem", textAlign: "right", color: "#059669", fontWeight: 700 }}>
-                        {formatCurrency(netPay)}
+                        {formatCurrency(pay.netPay)}
                       </td>
                     </tr>
                   );
@@ -595,6 +678,12 @@ export const WingvanTripReport: React.FC<WingvanTripReportProps> = ({
                     {formatCurrency(totalFuelAllowance)}
                   </td>
                   <td style={{ padding: "0.65rem 0.5rem", textAlign: "center" }}>{totalTrips}</td>
+                  <td style={{ padding: "0.65rem 0.5rem", textAlign: "right" }}>
+                    {formatCurrency(totalBasicPay)}
+                  </td>
+                  <td style={{ padding: "0.65rem 0.5rem", textAlign: "right", color: "var(--primary)", whiteSpace: "nowrap" }}>
+                    {totalOtHours > 0 ? `${formatCurrency(totalOtPay)} (${totalOtHours}h)` : "—"}
+                  </td>
                   <td style={{ padding: "0.65rem 0.5rem", textAlign: "right", color: "#2563eb" }}>
                     {formatCurrency(totalDriverPay)}
                   </td>

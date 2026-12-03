@@ -78,6 +78,8 @@ export default function ReportsPage({
         <WingvanTripReport
           jobs={validJobs}
           vehicles={vehicles}
+          drivers={drivers}
+          helpers={helpers}
           companyName={companyName}
           companyLogo={companyLogo}
           sigPreparedBy={sigPreparedBy}
