@@ -1,0 +1,24 @@
+{
+  "name": "MH Tan Logistics - Dispatch & Fleet",
+  "short_name": "MH Tan Fleet",
+  "description": "Fleet Dispatch, Container Tracking, Billing & Payroll Management",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0284c7",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
+
