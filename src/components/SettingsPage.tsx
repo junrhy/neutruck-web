@@ -250,16 +250,18 @@ export default function SettingsPage({
         {/* Left Sidebar Menu */}
         <div className="settings-sidebar">
           {SETTINGS_TABS.map((t) => {
-            // If not admin, only show Company Profile and Appearance (hide SMS Gateway, Users & Roles, IP Whitelist, Data Backup, DB Connection, File Storage, License & Payment, and Dev Settings)
+            // Hide desktop-only DB Connection, File Storage & License tabs in the web version
+            if (t.id === "database" || t.id === "storage" || t.id === "license") {
+              return null;
+            }
+
+            // If not admin, only show Company Profile and Appearance (hide SMS Gateway, Users & Roles, IP Whitelist, Data Backup, and Dev Settings)
             if (
               !isAdmin &&
               (t.id === "sms" ||
                 t.id === "users" ||
                 t.id === "security" ||
                 t.id === "backup" ||
-                t.id === "database" ||
-                t.id === "storage" ||
-                t.id === "license" ||
                 t.id === "developer")
             ) {
               return null;
