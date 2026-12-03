@@ -49,6 +49,8 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
   const [maintenanceLogs, setMaintenanceLogs] = useState<MaintenanceLog[]>(initialMaintenance);
   const [topupLogs, setTopupLogs] = useState<FuelTopupLog[]>(initialTopup);
   const [clients, setClients] = useState<any[]>([]);
+  const [driverBasicPayMap, setDriverBasicPayMap] = useState<Record<string, number>>({});
+  const [helperBasicPayMap, setHelperBasicPayMap] = useState<Record<string, number>>({});
 
   // Clock Timer
   useEffect(() => {
@@ -102,6 +104,8 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
           dbMaintenance,
           dbFuel,
           dbClients,
+          dbDrivers,
+          dbHelpers,
         ] = await Promise.all([
           dbInstance.select<any[]>(`SELECT * FROM ${schemaPrefix}truck_vehicles`).catch(() => []),
           dbInstance.select<any[]>(`SELECT * FROM ${schemaPrefix}dispatch_jobs`).catch(() => []),
@@ -109,9 +113,26 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
           dbInstance.select<any[]>(`SELECT * FROM ${schemaPrefix}maintenance_logs`).catch(() => []),
           dbInstance.select<any[]>(`SELECT * FROM ${schemaPrefix}fuel_topup_logs`).catch(() => []),
           dbInstance.select<any[]>(`SELECT * FROM ${schemaPrefix}client_shippers`).catch(() => []),
+          dbInstance.select<any[]>(`SELECT name, basic_pay FROM ${schemaPrefix}driver_profiles`).catch(() => []),
+          dbInstance.select<any[]>(`SELECT name, basic_pay FROM ${schemaPrefix}helper_profiles`).catch(() => []),
         ]);
 
         if (isCancelled) return;
+
+        if (dbDrivers) {
+          const dMap: Record<string, number> = {};
+          dbDrivers.forEach((d) => {
+            if (d.name) dMap[String(d.name).trim().toLowerCase()] = Number(d.basic_pay || 0);
+          });
+          setDriverBasicPayMap(dMap);
+        }
+        if (dbHelpers) {
+          const hMap: Record<string, number> = {};
+          dbHelpers.forEach((h) => {
+            if (h.name) hMap[String(h.name).trim().toLowerCase()] = Number(h.basic_pay || 0);
+          });
+          setHelperBasicPayMap(hMap);
+        }
 
         if (dbVehicles) {
           setVehicles(dbVehicles.map((v) => ({
@@ -141,6 +162,8 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
           setJobs(dbJobs.map((j) => ({
             id: String(j.id || ""),
             waybillNumber: String(j.waybill_number || ""),
+            referenceNumber: j.reference_number ? String(j.reference_number) : undefined,
+            tripType: (j.trip_type ? String(j.trip_type) : undefined) as any,
             clientName: String(j.client_name || ""),
             clientPhone: j.client_phone ? String(j.client_phone) : "",
             pickupLocation: String(j.pickup_location || ""),
@@ -152,9 +175,11 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
             truckPlate: String(j.truck_plate || ""),
             driverName: String(j.driver_name || ""),
             driverPhone: j.driver_phone ? String(j.driver_phone) : "",
+            driverOvertimeHours: Number(j.driver_overtime_hours || 0),
             helperName: j.helper_name ? String(j.helper_name) : "",
             helperPhone: j.helper_phone ? String(j.helper_phone) : "",
             helperCommission: Number(j.helper_commission || 0),
+            helperOvertimeHours: Number(j.helper_overtime_hours || 0),
             dispatchDate: String(j.dispatch_date || ""),
             deliveryStatus: (j.delivery_status ? String(j.delivery_status) : "Pending") as any,
             freightFee: Number(j.freight_fee || 0),
@@ -342,6 +367,50 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
     return { year, month, day };
   };
 
+  const computePeriodPayroll = (periodJobs: DispatchJob[]) => {
+    const validJobs = periodJobs.filter((j) => j.deliveryStatus !== "Cancelled" && j.deliveryStatus !== "Draft");
+    const driverDates = new Map<string, Set<string>>();
+    const helperDates = new Map<string, Set<string>>();
+    let driverComm = 0;
+    let helperComm = 0;
+    let driverOtPay = 0;
+    let helperOtPay = 0;
+
+    validJobs.forEach((j) => {
+      const dateKey = j.dispatchDate ? j.dispatchDate.trim().substring(0, 10) : "unknown";
+      const dName = j.driverName?.trim().toLowerCase();
+      if (dName) {
+        if (!driverDates.has(dName)) driverDates.set(dName, new Set());
+        driverDates.get(dName)!.add(dateKey);
+        const daily = driverBasicPayMap[dName] || 0;
+        driverOtPay += (daily / 8) * Number(j.driverOvertimeHours || 0);
+      }
+      driverComm += Number(j.driverRate || 0);
+
+      const hName = j.helperName?.trim().toLowerCase();
+      if (hName) {
+        if (!helperDates.has(hName)) helperDates.set(hName, new Set());
+        helperDates.get(hName)!.add(dateKey);
+        const daily = helperBasicPayMap[hName] || 0;
+        helperOtPay += (daily / 8) * Number(j.helperOvertimeHours || 0);
+      }
+      helperComm += Number(j.helperCommission || 0);
+    });
+
+    let driverBasic = 0;
+    driverDates.forEach((dates, name) => {
+      driverBasic += (driverBasicPayMap[name] || 0) * dates.size;
+    });
+    let helperBasic = 0;
+    helperDates.forEach((dates, name) => {
+      helperBasic += (helperBasicPayMap[name] || 0) * dates.size;
+    });
+
+    const driverPayroll = driverBasic + driverOtPay + driverComm;
+    const helperPayroll = helperBasic + helperOtPay + helperComm;
+    return { driverPayroll, helperPayroll, totalPayroll: driverPayroll + helperPayroll };
+  };
+
   // Date Helper: Calculate metrics for a specific day window (days = 0 for Today, >0 for past N calendar days)
   const getMetricsForDays = (days: number) => {
     const nowPh = getPhNow();
@@ -362,20 +431,18 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
 
     const freightRevenue = periodJobs.reduce((acc, j) => acc + (j.freightFee || 0), 0);
     const fuelAllowance = periodJobs.reduce((acc, j) => acc + (j.fuelAllowance || 0), 0);
-    const driverBirada = periodJobs.reduce((acc, j) => acc + (j.driverRate || 0), 0);
-    const helperBirada = periodJobs.reduce((acc, j) => acc + (j.helperCommission || 0), 0);
+    const { driverPayroll: driverBirada, helperPayroll: helperBirada, totalPayroll: totalLaborBirada } = computePeriodPayroll(periodJobs);
     const maintenanceCost = periodMaintenance.reduce((acc, m) => acc + (m.cost || 0), 0);
     const actualFuelCost = periodTopup.reduce((acc, f) => acc + (f.totalCost || 0), 0);
-    const totalLaborBirada = driverBirada + helperBirada;
 
-    // Net Profit = Freight Revenue - (Fuel Allowance + Driver/Helper Birada + Maintenance Expense)
+    // Net Profit = Freight Revenue - (Fuel Allowance + Driver/Helper Payroll + Maintenance Expense)
     const netProfit = freightRevenue - (fuelAllowance + totalLaborBirada + maintenanceCost);
 
     return {
       totalJobs: periodJobs.length,
       deliveredJobs: periodJobs.filter((j) => j.deliveryStatus === "Delivered").length,
-      inTransitJobs: periodJobs.filter((j) => j.deliveryStatus === "In Transit" || j.deliveryStatus === "Dispatched" || j.deliveryStatus === "Onboard RoRo").length,
-      pendingJobs: periodJobs.filter((j) => j.deliveryStatus === "Pending" || j.deliveryStatus === "Draft").length,
+      inTransitJobs: periodJobs.filter((j) => j.deliveryStatus !== "Delivered" && j.deliveryStatus !== "Cancelled" && j.deliveryStatus !== "Draft").length,
+      pendingJobs: periodJobs.filter((j) => j.deliveryStatus !== "Delivered" && j.deliveryStatus !== "Cancelled" && j.deliveryStatus !== "Draft").length,
       freightRevenue,
       collectedPayments: periodReceipts.reduce((acc, r) => acc + (r.amountPaid || 0), 0),
       fuelAllowance,
@@ -421,11 +488,9 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
 
     const freightRevenue = periodJobs.reduce((acc, j) => acc + (j.freightFee || 0), 0);
     const fuelAllowance = periodJobs.reduce((acc, j) => acc + (j.fuelAllowance || 0), 0);
-    const driverBirada = periodJobs.reduce((acc, j) => acc + (j.driverRate || 0), 0);
-    const helperBirada = periodJobs.reduce((acc, j) => acc + (j.helperCommission || 0), 0);
+    const { driverPayroll: driverBirada, helperPayroll: helperBirada, totalPayroll: totalLaborBirada } = computePeriodPayroll(periodJobs);
     const maintenanceCost = periodMaintenance.reduce((acc, m) => acc + (m.cost || 0), 0);
     const actualFuelCost = periodTopup.reduce((acc, f) => acc + (f.totalCost || 0), 0);
-    const totalLaborBirada = driverBirada + helperBirada;
 
     const netProfit = freightRevenue - (fuelAllowance + totalLaborBirada + maintenanceCost);
 
@@ -433,8 +498,8 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
       monthLabel,
       totalJobs: periodJobs.length,
       deliveredJobs: periodJobs.filter((j) => j.deliveryStatus === "Delivered").length,
-      inTransitJobs: periodJobs.filter((j) => j.deliveryStatus === "In Transit" || j.deliveryStatus === "Dispatched" || j.deliveryStatus === "Onboard RoRo").length,
-      pendingJobs: periodJobs.filter((j) => j.deliveryStatus === "Pending" || j.deliveryStatus === "Draft").length,
+      inTransitJobs: periodJobs.filter((j) => j.deliveryStatus !== "Delivered" && j.deliveryStatus !== "Cancelled" && j.deliveryStatus !== "Draft").length,
+      pendingJobs: periodJobs.filter((j) => j.deliveryStatus !== "Delivered" && j.deliveryStatus !== "Cancelled" && j.deliveryStatus !== "Draft").length,
       freightRevenue,
       collectedPayments: periodReceipts.reduce((acc, r) => acc + (r.amountPaid || 0), 0),
       fuelAllowance,
@@ -458,10 +523,18 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
     lastMonth: getMetricsForMonthOffset(-1),
   };
 
+  // Active waybills count per truck
+  const activeWaybillsByTruck = new Map<string, number>();
+  jobs.forEach((j) => {
+    if (!j.truckId || j.isArchived || j.deliveryStatus === "Delivered" || j.deliveryStatus === "Cancelled" || j.deliveryStatus === "Draft") return;
+    activeWaybillsByTruck.set(j.truckId, (activeWaybillsByTruck.get(j.truckId) || 0) + 1);
+  });
+
   // Live Vehicle Metrics
-  const inTransitCount = vehicles.filter((v) => v.status === "In Transit").length;
-  const availableVehiclesCount = vehicles.filter((v) => v.status === "Available" && !v.isArchived).length;
-  const maintenanceCount = vehicles.filter((v) => v.status === "Maintenance").length;
+  const activeVehicles = vehicles.filter((v) => !v.isArchived && v.status !== "Decommissioned");
+  const inTransitCount = activeVehicles.filter((v) => v.status !== "Maintenance" && (activeWaybillsByTruck.get(v.id) || 0) > 0).length;
+  const availableVehiclesCount = activeVehicles.filter((v) => v.status !== "Maintenance" && (activeWaybillsByTruck.get(v.id) || 0) === 0).length;
+  const maintenanceCount = activeVehicles.filter((v) => v.status === "Maintenance").length;
 
   // Theme & Appearance Listener
   useEffect(() => {
@@ -642,7 +715,7 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
                 <div style={{ fontSize: "1.6rem", fontWeight: 900, color: "var(--primary)" }}>{vehicles.length}</div>
               </div>
               <div style={{ background: "rgba(16, 185, 129, 0.1)", border: "1px solid rgba(16, 185, 129, 0.3)", borderRadius: "10px", padding: "0.6rem 0.85rem" }}>
-                <div style={{ fontSize: "0.7rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700 }}>Units In Transit</div>
+                <div style={{ fontSize: "0.7rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700 }}>Assigned / Active</div>
                 <div style={{ fontSize: "1.6rem", fontWeight: 900, color: "var(--success)" }}>{inTransitCount}</div>
               </div>
               <div style={{ background: "var(--primary-alpha)", border: "1px solid var(--primary-border)", borderRadius: "10px", padding: "0.6rem 0.85rem" }}>
@@ -781,7 +854,12 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
                                   gap: "0.35rem",
                                 }}
                               >
-                                <span>●</span> {status}
+                                <span>●</span> {(() => {
+                                  const wbCount = activeWaybillsByTruck.get(v.id) || 0;
+                                  if (status === "Maintenance" || status === "Decommissioned") return status;
+                                  if (wbCount > 0) return `${wbCount} ${wbCount === 1 ? "Waybill" : "Waybills"}`;
+                                  return "Available";
+                                })()}
                               </span>
                             </td>
                             <td style={{ padding: "0.45rem 0.85rem" }}>
@@ -852,13 +930,8 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
                     </div>
 
                     <div style={{ background: "var(--bg-card)", padding: "0.45rem 0.65rem", borderRadius: "8px", border: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontSize: "0.75rem", color: "var(--text-dim)" }}>Delivered</span>
+                      <span style={{ fontSize: "0.75rem", color: "var(--text-dim)" }}>Completed</span>
                       <span style={{ fontSize: "1.2rem", fontWeight: 900, color: "var(--success)" }}>{col.data.deliveredJobs}</span>
-                    </div>
-
-                    <div style={{ background: "var(--bg-card)", padding: "0.45rem 0.65rem", borderRadius: "8px", border: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontSize: "0.75rem", color: "var(--text-dim)" }}>En Route</span>
-                      <span style={{ fontSize: "1.2rem", fontWeight: 900, color: "var(--primary)" }}>{col.data.inTransitJobs}</span>
                     </div>
 
                     <div style={{ background: "var(--bg-card)", padding: "0.45rem 0.65rem", borderRadius: "8px", border: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -988,12 +1061,12 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
                     </div>
 
                     <div style={{ background: "rgba(99, 102, 241, 0.1)", border: "1px solid rgba(99, 102, 241, 0.3)", padding: "0.4rem 0.55rem", borderRadius: "8px" }}>
-                      <div style={{ fontSize: "0.68rem", color: "var(--text-dim)" }}>Driver Birada / Rate</div>
+                      <div style={{ fontSize: "0.68rem", color: "var(--text-dim)" }}>Driver Payroll</div>
                       <div style={{ fontSize: "1.0rem", fontWeight: 900, color: "#818cf8" }}>₱{col.data.driverBirada.toLocaleString()}</div>
                     </div>
 
                     <div style={{ background: "rgba(14, 165, 233, 0.1)", border: "1px solid rgba(14, 165, 233, 0.3)", padding: "0.4rem 0.55rem", borderRadius: "8px" }}>
-                      <div style={{ fontSize: "0.68rem", color: "var(--text-dim)" }}>Helper Birada / Comm.</div>
+                      <div style={{ fontSize: "0.68rem", color: "var(--text-dim)" }}>Helper Payroll</div>
                       <div style={{ fontSize: "1.0rem", fontWeight: 900, color: "#38bdf8" }}>₱{col.data.helperBirada.toLocaleString()}</div>
                     </div>
 
