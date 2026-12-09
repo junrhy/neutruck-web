@@ -7,15 +7,23 @@ interface ContainerLifecycleReportProps {
   jobs: DispatchJob[];
 }
 
-type TripTypeKey = "Withdrawal" | "Delivery" | "Pull Out" | "Returned";
+type TripTypeKey =
+  | "Withdrawal"
+  | "Delivery"
+  | "Withdrawal-Delivery"
+  | "Pull Out"
+  | "Returned"
+  | "Pull Out-Returned";
 type TripTypeFilter = "all" | TripTypeKey;
 type ViewMode = "cards" | "table";
 
 const STAGES: { key: TripTypeKey; num: number; label: string; icon: string }[] = [
   { key: "Withdrawal", num: 1, label: "WITHDRAWAL", icon: "⚓" },
   { key: "Delivery", num: 2, label: "DELIVERY", icon: "🚚" },
-  { key: "Pull Out", num: 3, label: "PULL OUT", icon: "🟠" },
-  { key: "Returned", num: 4, label: "RETURNED", icon: "💚" },
+  { key: "Withdrawal-Delivery", num: 3, label: "WITHDRAWAL-DELIVERY", icon: "🔄" },
+  { key: "Pull Out", num: 4, label: "PULL OUT", icon: "🟠" },
+  { key: "Returned", num: 5, label: "RETURNED", icon: "💚" },
+  { key: "Pull Out-Returned", num: 6, label: "PULL OUT-RETURNED", icon: "🔁" },
 ];
 
 const formatMovementDateTime = (dateStr?: string) => {
@@ -50,8 +58,10 @@ const getJobTripType = (j: DispatchJob): TripTypeKey => {
   if (
     j.tripType === "Withdrawal" ||
     j.tripType === "Delivery" ||
+    j.tripType === "Withdrawal-Delivery" ||
     j.tripType === "Pull Out" ||
-    j.tripType === "Returned"
+    j.tripType === "Returned" ||
+    j.tripType === "Pull Out-Returned"
   ) {
     return j.tripType;
   }

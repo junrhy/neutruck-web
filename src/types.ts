@@ -69,11 +69,19 @@ export interface RoroLegPassage {
   ticketFee?: number; // e.g. 7500
 }
 
+export type TripType =
+  | "Withdrawal"
+  | "Delivery"
+  | "Pull Out"
+  | "Returned"
+  | "Withdrawal-Delivery"
+  | "Pull Out-Returned";
+
 export interface DispatchJob {
   id: string; // e.g. "JOB-2026-001"
   waybillNumber: string; // e.g. "WB-98214"
   referenceNumber?: string; // Optional external/client reference number (e.g. PO / DR / Booking Ref)
-  tripType?: "Withdrawal" | "Delivery" | "Pull Out" | "Returned"; // Movement / request type for this waybill
+  tripType?: TripType; // Movement / request type for this waybill
   clientName: string;
   clientPhone?: string; // e.g. "09171234567"
   pickupLocation: string;

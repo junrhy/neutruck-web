@@ -57,13 +57,16 @@ export default function CreateDispatchWizardModal({
 
   const isEditing = !!initialJob;
   const seed = initialJob || prefillJob;
+  const [jobId] = useState<string>(() => initialJob?.id || `JOB-${Date.now()}`);
 
   // Form State initialized with initialJob (or prefillJob for follow-up trips) if present
   const [clientName, setClientName] = useState(seed?.clientName || "");
   const [clientPhone, setClientPhone] = useState(seed?.clientPhone || "");
   const [waybillNumber, setWaybillNumber] = useState(initialJob?.waybillNumber || "");
   const [referenceNumber, setReferenceNumber] = useState(initialJob?.referenceNumber || "");
-  const [tripType, setTripType] = useState<"Withdrawal" | "Delivery" | "Pull Out" | "Returned">(seed?.tripType || "Delivery");
+  const [tripType, setTripType] = useState<
+    "Withdrawal" | "Delivery" | "Pull Out" | "Returned" | "Withdrawal-Delivery" | "Pull Out-Returned"
+  >(seed?.tripType || "Delivery");
   const [pickupLocation, setPickupLocation] = useState(seed?.pickupLocation || "");
   const [dropoffLocation, setDropoffLocation] = useState(initialJob?.dropoffLocation || "");
   const [dropoffStops, setDropoffStops] = useState<DropoffStop[]>(initialJob?.dropoffStops || []);
@@ -169,6 +172,13 @@ export default function CreateDispatchWizardModal({
       }
       if (!waybillNumber.trim()) {
         setFormValidationError("⚠️ Waybill Ticket Number cannot be empty.");
+        return false;
+      }
+      const duplicateWaybill = jobs.some(
+        (j) => j.id !== jobId && j.waybillNumber.trim().toLowerCase() === waybillNumber.trim().toLowerCase()
+      );
+      if (duplicateWaybill) {
+        setFormValidationError(`⚠️ Waybill Ticket Number "${waybillNumber.trim()}" already exists. Please use a unique waybill number.`);
         return false;
       }
     }
@@ -289,8 +299,8 @@ export default function CreateDispatchWizardModal({
     const formattedRoroRouteStr = isInterIsland && roroRoute ? `${roroRoute}${shippingLine ? ` (${shippingLine})` : ""}` : undefined;
 
     const jobData: Omit<DispatchJob, "id"> & { id: string } = {
-      id: initialJob?.id || `JOB-${Date.now()}`,
-      waybillNumber,
+      id: jobId,
+      waybillNumber: waybillNumber.trim(),
       referenceNumber: referenceNumber.trim() || undefined,
       tripType,
       clientName,
@@ -358,14 +368,31 @@ export default function CreateDispatchWizardModal({
 
   const handleSaveDraft = async (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
+    setFormValidationError(null);
+
+    const resolvedWaybillNumber =
+      waybillNumber.trim() || `WB-DRAFT-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+
+    const duplicateWaybill = jobs.some(
+      (j) => j.id !== jobId && j.waybillNumber.trim().toLowerCase() === resolvedWaybillNumber.toLowerCase()
+    );
+    if (duplicateWaybill) {
+      setFormValidationError(`⚠️ Waybill Ticket Number "${resolvedWaybillNumber}" already exists. Please use a unique waybill number before saving as draft.`);
+      return;
+    }
+
+    if (!waybillNumber.trim()) {
+      setWaybillNumber(resolvedWaybillNumber);
+    }
+
     const truckUnit = vehicles.find((v) => v.id === selectedTruckId);
     const resolvedTruckPlate = truckUnit?.plateNumber || (selectedTruckId ? "T-PENDING" : "UNASSIGNED");
 
     const formattedRoroRouteStr = isInterIsland && roroRoute ? `${roroRoute}${shippingLine ? ` (${shippingLine})` : ""}` : undefined;
 
     const draftJobData: Omit<DispatchJob, "id"> & { id: string } = {
-      id: initialJob?.id || `JOB-${Date.now()}`,
-      waybillNumber: waybillNumber || `WB-DRAFT-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: jobId,
+      waybillNumber: resolvedWaybillNumber,
       referenceNumber: referenceNumber.trim() || undefined,
       tripType,
       clientName: clientName.trim() || "Draft Client",

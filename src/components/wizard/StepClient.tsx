@@ -13,8 +13,8 @@ interface StepClientProps {
   setWaybillNumber: (val: string) => void;
   referenceNumber?: string;
   setReferenceNumber?: (val: string) => void;
-  tripType?: "Withdrawal" | "Delivery" | "Pull Out" | "Returned";
-  setTripType?: (val: "Withdrawal" | "Delivery" | "Pull Out" | "Returned") => void;
+  tripType?: "Withdrawal" | "Delivery" | "Pull Out" | "Returned" | "Withdrawal-Delivery" | "Pull Out-Returned";
+  setTripType?: (val: "Withdrawal" | "Delivery" | "Pull Out" | "Returned" | "Withdrawal-Delivery" | "Pull Out-Returned") => void;
   dispatchDate?: string;
   setDispatchDate?: (val: string) => void;
   setPickupLocation?: (val: string) => void;
@@ -163,14 +163,24 @@ export const StepClient: React.FC<StepClientProps> = ({
               value={tripType}
               onChange={(e) => {
                 if (setTripType) {
-                  setTripType(e.target.value as "Withdrawal" | "Delivery" | "Pull Out" | "Returned");
+                  setTripType(
+                    e.target.value as
+                      | "Withdrawal"
+                      | "Delivery"
+                      | "Pull Out"
+                      | "Returned"
+                      | "Withdrawal-Delivery"
+                      | "Pull Out-Returned"
+                  );
                 }
               }}
             >
               <option value="Withdrawal">⚓ Withdrawal</option>
               <option value="Delivery">🚚 Delivery</option>
+              <option value="Withdrawal-Delivery">🔄 Withdrawal-Delivery</option>
               <option value="Pull Out">🟠 Pull Out</option>
               <option value="Returned">💚 Returned</option>
+              <option value="Pull Out-Returned">🔁 Pull Out-Returned</option>
             </select>
           </div>
 

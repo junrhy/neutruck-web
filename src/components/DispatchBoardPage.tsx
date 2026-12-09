@@ -108,11 +108,11 @@ export default function DispatchBoardPage({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const getNextTripType = (current?: DispatchJob["tripType"]): "Withdrawal" | "Delivery" | "Pull Out" | "Returned" => {
+  const getNextTripType = (current?: DispatchJob["tripType"]): NonNullable<DispatchJob["tripType"]> => {
     if (current === "Withdrawal") return "Delivery";
-    if (current === "Delivery") return "Pull Out";
+    if (current === "Delivery" || current === "Withdrawal-Delivery") return "Pull Out";
     if (current === "Pull Out") return "Returned";
-    if (current === "Returned") return "Withdrawal";
+    if (current === "Returned" || current === "Pull Out-Returned") return "Withdrawal";
     return "Delivery";
   };
 
@@ -137,7 +137,8 @@ export default function DispatchBoardPage({
       const cNo = j.containerNumber?.trim().toUpperCase();
       if (!cNo || j.isArchived || j.deliveryStatus === "Cancelled") return;
       const existing = map.get(cNo);
-      const isReturnedDone = j.tripType === "Returned" && j.deliveryStatus === "Delivered";
+      const isReturnedDone =
+        (j.tripType === "Returned" || j.tripType === "Pull Out-Returned") && j.deliveryStatus === "Delivered";
       if (!existing) {
         map.set(cNo, { containerNumber: cNo, latestJob: j, hasCompletedReturn: isReturnedDone });
       } else {
@@ -1045,12 +1046,24 @@ export default function DispatchBoardPage({
           onOpenRoroPage={onOpenRoroPage}
           onOpenDestinationsPage={onOpenDestinationsPage}
           onSaveDraft={async (draftJob) => {
-            await onAddJob(draftJob);
-            sendWebhookEvent("dispatch.created", draftJob);
+            const exists = jobs.some((j) => j.id === draftJob.id);
+            if (exists && onUpdateJob) {
+              await onUpdateJob(draftJob);
+              sendWebhookEvent("dispatch.updated", draftJob);
+            } else {
+              await onAddJob(draftJob);
+              sendWebhookEvent("dispatch.created", draftJob);
+            }
           }}
           onSubmit={async (newJob) => {
-            await onAddJob(newJob);
-            sendWebhookEvent("dispatch.created", newJob);
+            const exists = jobs.some((j) => j.id === newJob.id);
+            if (exists && onUpdateJob) {
+              await onUpdateJob(newJob);
+              sendWebhookEvent("dispatch.updated", newJob);
+            } else {
+              await onAddJob(newJob);
+              sendWebhookEvent("dispatch.created", newJob);
+            }
             setShowAddForm(false);
             setPrefillJob(null);
           }}

@@ -9,7 +9,7 @@ interface StepReviewProps {
   clientPhone: string;
   waybillNumber: string;
   referenceNumber?: string;
-  tripType?: "Withdrawal" | "Delivery" | "Pull Out" | "Returned";
+  tripType?: "Withdrawal" | "Delivery" | "Pull Out" | "Returned" | "Withdrawal-Delivery" | "Pull Out-Returned";
   dispatchDate?: string;
   selectedTruckId: string;
   vehicles: TruckVehicle[];
