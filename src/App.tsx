@@ -1457,6 +1457,8 @@ export default function App() {
               await database.execute("ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS helper_overtime_hours NUMERIC(8, 2) DEFAULT 0").catch(() => {});
               await database.execute("ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS reference_number VARCHAR(128)").catch(() => {});
               await database.execute("ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS trip_type VARCHAR(64)").catch(() => {});
+              await database.execute("ALTER TABLE neutruck.dispatch_jobs ALTER COLUMN waybill_number DROP NOT NULL").catch(() => {});
+              await database.execute("ALTER TABLE neutruck.waybill_receipts ALTER COLUMN waybill_number DROP NOT NULL").catch(() => {});
             } else {
               await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN driver_overtime_hours NUMERIC DEFAULT 0").catch(() => {});
               await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN helper_overtime_hours NUMERIC DEFAULT 0").catch(() => {});
@@ -1607,7 +1609,7 @@ export default function App() {
             if (dbJobs) {
               setJobs(dbJobs.map((j) => ({
                 id: j.id,
-                waybillNumber: j.waybill_number,
+                waybillNumber: j.waybill_number || "",
                 referenceNumber: j.reference_number || undefined,
                 tripType: j.trip_type || undefined,
                 clientName: j.client_name,
@@ -1723,7 +1725,7 @@ export default function App() {
               setReceipts(dbReceipts.map((r) => ({
                 id: r.id,
                 jobId: r.job_id,
-                waybillNumber: r.waybill_number,
+                waybillNumber: r.waybill_number || "",
                 clientName: r.client_name,
                 amountPaid: Number(r.amount_paid || 0),
                 paymentMethod: r.payment_method || "Cash",
@@ -1993,7 +1995,7 @@ export default function App() {
             ) ON CONFLICT(id) DO UPDATE SET delivery_status = excluded.delivery_status, driver_overtime_hours = excluded.driver_overtime_hours, helper_overtime_hours = excluded.helper_overtime_hours, reference_number = excluded.reference_number, trip_type = excluded.trip_type`;
 
         const binds = [
-          job.id, job.waybillNumber, job.clientName, job.clientPhone || null, job.pickupLocation, job.dropoffLocation, job.cargoDescription,
+          job.id, job.waybillNumber?.trim() || null, job.clientName, job.clientPhone || null, job.pickupLocation, job.dropoffLocation, job.cargoDescription,
           job.weightTons || 0, job.vanSize || null, job.truckId || null, job.truckPlate, job.driverName, job.driverPhone || null, job.helperName || null, job.helperPhone || null,
           job.helperCommission || 0, job.dispatchDate, job.deliveryStatus || 'Pending', job.freightFee || 0, job.freightBillingTerms || null, job.loadStatus || 'Loaded',
           job.fuelAllowance || 0, job.driverRate || 0, job.containerNumber || null, job.trailerNumber || null, job.sealNumber || null,
@@ -2025,8 +2027,9 @@ export default function App() {
     }
 
     // Send SMS dispatch notification to configured audience targets
-    const msg = `Waybill ${job.waybillNumber} is DISPATCHED! Assigned Truck: ${job.truckPlate} (${job.driverName}). Route: ${job.pickupLocation} to ${job.dropoffLocation}.`;
-    triggerSMSBroadcast(job.clientName, job.clientPhone, job.waybillNumber, msg);
+    const wbLabel = job.waybillNumber?.trim() || job.referenceNumber?.trim() || "N/A";
+    const msg = `Waybill ${wbLabel} is DISPATCHED! Assigned Truck: ${job.truckPlate} (${job.driverName}). Route: ${job.pickupLocation} to ${job.dropoffLocation}.`;
+    triggerSMSBroadcast(job.clientName, job.clientPhone, wbLabel, msg);
   };
 
   const handleUpdateJob = async (updatedJob: DispatchJob) => {
@@ -2092,7 +2095,7 @@ export default function App() {
             WHERE id = ?`;
 
         const binds = [
-          updatedJob.waybillNumber, updatedJob.clientName, updatedJob.clientPhone || null, updatedJob.pickupLocation, updatedJob.dropoffLocation,
+          updatedJob.waybillNumber?.trim() || null, updatedJob.clientName, updatedJob.clientPhone || null, updatedJob.pickupLocation, updatedJob.dropoffLocation,
           updatedJob.cargoDescription, updatedJob.weightTons || 0, updatedJob.vanSize || null, updatedJob.truckId || null, updatedJob.truckPlate,
           updatedJob.driverName, updatedJob.driverPhone || null, updatedJob.helperName || null, updatedJob.helperPhone || null, updatedJob.helperCommission || 0,
           updatedJob.dispatchDate, updatedJob.deliveryStatus || 'Pending', updatedJob.freightFee || 0, updatedJob.freightBillingTerms || null, updatedJob.loadStatus || 'Loaded',
@@ -2119,8 +2122,9 @@ export default function App() {
       }
     }
 
-    const msg = `Waybill ${updatedJob.waybillNumber} dispatch details have been UPDATED. Client: ${updatedJob.clientName}, Truck: ${updatedJob.truckPlate}.`;
-    triggerSMSBroadcast(updatedJob.clientName, updatedJob.clientPhone, updatedJob.waybillNumber, msg);
+    const wbLabel = updatedJob.waybillNumber?.trim() || updatedJob.referenceNumber?.trim() || "N/A";
+    const msg = `Waybill ${wbLabel} dispatch details have been UPDATED. Client: ${updatedJob.clientName}, Truck: ${updatedJob.truckPlate}.`;
+    triggerSMSBroadcast(updatedJob.clientName, updatedJob.clientPhone, wbLabel, msg);
   };
 
   const handleUpdateJobStatus = async (id: string, status: DispatchJob["deliveryStatus"]) => {
@@ -2455,7 +2459,7 @@ export default function App() {
         const binds = [
           receipt.id,
           receipt.jobId,
-          receipt.waybillNumber,
+          receipt.waybillNumber?.trim() || null,
           receipt.clientName,
           receipt.amountPaid || 0,
           receipt.paymentMethod || "Cash",
@@ -2497,7 +2501,7 @@ export default function App() {
 
         const binds = [
           updated.jobId,
-          updated.waybillNumber,
+          updated.waybillNumber?.trim() || null,
           updated.clientName,
           updated.amountPaid || 0,
           updated.paymentMethod || "Cash",

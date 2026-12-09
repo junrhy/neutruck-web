@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS neutruck.truck_vehicles (
 -- Dispatch Jobs / Waybills
 CREATE TABLE IF NOT EXISTS neutruck.dispatch_jobs (
     id VARCHAR(64) PRIMARY KEY,
-    waybill_number VARCHAR(64) NOT NULL UNIQUE,
+    waybill_number VARCHAR(64) UNIQUE,
     reference_number VARCHAR(128),
     trip_type VARCHAR(64),
     client_name VARCHAR(255) NOT NULL,
@@ -206,7 +206,7 @@ CREATE TABLE IF NOT EXISTS neutruck.client_shippers (
 CREATE TABLE IF NOT EXISTS neutruck.waybill_receipts (
     id VARCHAR(64) PRIMARY KEY,
     job_id VARCHAR(64) REFERENCES neutruck.dispatch_jobs(id) ON DELETE CASCADE,
-    waybill_number VARCHAR(64) NOT NULL,
+    waybill_number VARCHAR(64),
     client_name VARCHAR(255) NOT NULL,
     amount_paid NUMERIC(12, 2) DEFAULT 0,
     payment_method VARCHAR(64) DEFAULT 'Cash',

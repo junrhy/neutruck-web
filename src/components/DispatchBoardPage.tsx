@@ -195,7 +195,7 @@ export default function DispatchBoardPage({
     const query = search.toLowerCase();
     const matchesSearch =
       j.clientName.toLowerCase().includes(query) ||
-      j.waybillNumber.toLowerCase().includes(query) ||
+      (j.waybillNumber || "").toLowerCase().includes(query) ||
       (j.referenceNumber && j.referenceNumber.toLowerCase().includes(query)) ||
       j.truckPlate.toLowerCase().includes(query) ||
       j.driverName.toLowerCase().includes(query) ||

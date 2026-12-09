@@ -200,7 +200,7 @@ export const StepClient: React.FC<StepClientProps> = ({
           </div>
 
           <div className="form-group">
-            <label className="form-label">Waybill Serial Number *</label>
+            <label className="form-label">Waybill Serial Number (Optional)</label>
             <div style={{ display: "flex", gap: "0.5rem" }}>
               <input
                 type="text"

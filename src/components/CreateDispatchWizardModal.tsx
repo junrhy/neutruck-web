@@ -170,16 +170,16 @@ export default function CreateDispatchWizardModal({
         setFormValidationError("⚠️ Please enter or select a Client / Shipper / Consignee Name.");
         return false;
       }
-      if (!waybillNumber.trim()) {
-        setFormValidationError("⚠️ Waybill Ticket Number cannot be empty.");
-        return false;
-      }
-      const duplicateWaybill = jobs.some(
-        (j) => j.id !== jobId && j.waybillNumber.trim().toLowerCase() === waybillNumber.trim().toLowerCase()
-      );
-      if (duplicateWaybill) {
-        setFormValidationError(`⚠️ Waybill Ticket Number "${waybillNumber.trim()}" already exists. Please use a unique waybill number.`);
-        return false;
+      if (waybillNumber.trim()) {
+        const duplicateWaybill = jobs.some(
+          (j) =>
+            j.id !== jobId &&
+            (j.waybillNumber || "").trim().toLowerCase() === waybillNumber.trim().toLowerCase()
+        );
+        if (duplicateWaybill) {
+          setFormValidationError(`⚠️ Waybill Ticket Number "${waybillNumber.trim()}" already exists. Please use a unique waybill number.`);
+          return false;
+        }
       }
     }
 
@@ -375,19 +375,18 @@ export default function CreateDispatchWizardModal({
     if (e) e.preventDefault();
     setFormValidationError(null);
 
-    const resolvedWaybillNumber =
-      waybillNumber.trim() || `WB-DRAFT-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+    const resolvedWaybillNumber = waybillNumber.trim();
 
-    const duplicateWaybill = jobs.some(
-      (j) => j.id !== jobId && j.waybillNumber.trim().toLowerCase() === resolvedWaybillNumber.toLowerCase()
-    );
-    if (duplicateWaybill) {
-      setFormValidationError(`⚠️ Waybill Ticket Number "${resolvedWaybillNumber}" already exists. Please use a unique waybill number before saving as draft.`);
-      return;
-    }
-
-    if (!waybillNumber.trim()) {
-      setWaybillNumber(resolvedWaybillNumber);
+    if (resolvedWaybillNumber) {
+      const duplicateWaybill = jobs.some(
+        (j) =>
+          j.id !== jobId &&
+          (j.waybillNumber || "").trim().toLowerCase() === resolvedWaybillNumber.toLowerCase()
+      );
+      if (duplicateWaybill) {
+        setFormValidationError(`⚠️ Waybill Ticket Number "${resolvedWaybillNumber}" already exists. Please use a unique waybill number before saving as draft.`);
+        return;
+      }
     }
 
     const truckUnit = vehicles.find((v) => v.id === selectedTruckId);
@@ -465,7 +464,11 @@ export default function CreateDispatchWizardModal({
       await onSubmit(draftJobData);
     }
 
-    setDraftSavedMessage(`✅ Saved as Draft! (Waybill: ${draftJobData.waybillNumber})`);
+    setDraftSavedMessage(
+      draftJobData.waybillNumber
+        ? `✅ Saved as Draft! (Waybill: ${draftJobData.waybillNumber})`
+        : "✅ Saved as Draft!"
+    );
     setTimeout(() => {
       setDraftSavedMessage(null);
     }, 4000);
