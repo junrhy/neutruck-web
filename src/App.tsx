@@ -653,8 +653,8 @@ export default function App() {
         const binds = [
           newClient.id,
           newClient.companyName,
-          newClient.contactPerson || null,
-          newClient.contactPhone || null,
+          newClient.contactPerson || "",
+          newClient.contactPhone || "",
           newClient.address || null,
           newClient.tinNumber || null,
           newClient.billingNumber || null,
@@ -755,8 +755,8 @@ export default function App() {
 
         const binds = [
           updated.companyName,
-          updated.contactPerson || null,
-          updated.contactPhone || null,
+          updated.contactPerson || "",
+          updated.contactPhone || "",
           updated.address || null,
           updated.tinNumber || null,
           updated.billingNumber || null,
