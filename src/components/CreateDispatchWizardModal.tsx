@@ -322,7 +322,12 @@ export default function CreateDispatchWizardModal({
       helperCommission: Number(helperCommission) || 0,
       helperOvertimeHours: Number(helperOvertimeHours) || 0,
       dispatchDate: dispatchDate || getAppNowString(),
-      deliveryStatus: initialJob?.deliveryStatus || "Pending",
+      deliveryStatus:
+        tripType === "Returned" || tripType === "Pull Out-Returned"
+          ? "Delivered"
+          : initialJob?.deliveryStatus && initialJob.deliveryStatus !== "Draft"
+          ? initialJob.deliveryStatus
+          : "Pending",
       freightFee: Number(freightFee) || 0,
       freightBillingTerms: freightBillingTerms || undefined,
       fuelAllowance: trackTripFuel ? Number(fuelAllowance) || 0 : 0,

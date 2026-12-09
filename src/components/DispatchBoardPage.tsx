@@ -64,7 +64,7 @@ export default function DispatchBoardPage({
   const [customStartDate, setCustomStartDate] = useState<string>("");
   const [customEndDate, setCustomEndDate] = useState<string>("");
   const [selectedTruck, setSelectedTruck] = useState<string>("All");
-  const [viewMode, setViewMode] = useState<"active" | "archived">("active");
+  const [viewMode, setViewMode] = useState<"active" | "drafts" | "completed" | "archived">("active");
   const [layoutStyle, setLayoutStyle] = useState<"table" | "card" | "map">(() =>
     typeof window !== "undefined" && window.innerWidth <= 768 ? "card" : "table"
   );
@@ -182,9 +182,16 @@ export default function DispatchBoardPage({
     isDateInRange(j.dispatchDate, dateRange, customStartDate, customEndDate)
   );
 
-  const filteredJobs = dateFilteredJobs.filter((j) => {
+  const matchesViewMode = (j: DispatchJob) => {
     const isArchived = j.isArchived === true;
-    const matchesView = viewMode === "archived" ? isArchived : !isArchived;
+    if (viewMode === "archived") return isArchived;
+    if (viewMode === "drafts") return !isArchived && j.deliveryStatus === "Draft";
+    if (viewMode === "completed") return !isArchived && j.deliveryStatus === "Delivered";
+    return !isArchived && j.deliveryStatus !== "Delivered" && j.deliveryStatus !== "Draft";
+  };
+
+  const filteredJobs = dateFilteredJobs.filter((j) => {
+    const matchesView = matchesViewMode(j);
     const query = search.toLowerCase();
     const matchesSearch =
       j.clientName.toLowerCase().includes(query) ||
@@ -504,7 +511,71 @@ export default function DispatchBoardPage({
                   fontWeight: 800,
                 }}
               >
-                {jobs.filter((j) => !j.isArchived).length}
+                {jobs.filter((j) => !j.isArchived && j.deliveryStatus !== "Delivered" && j.deliveryStatus !== "Draft").length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("drafts")}
+              style={{
+                padding: "0.45rem 1rem",
+                borderRadius: "6px",
+                border: "none",
+                background: viewMode === "drafts" ? "var(--warning, #f59e0b)" : "transparent",
+                color: viewMode === "drafts" ? "#ffffff" : "var(--text-dim)",
+                fontWeight: 700,
+                fontSize: "0.82rem",
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.45rem",
+                transition: "all 0.15s ease",
+              }}
+            >
+              <span>📝</span> Drafts
+              <span
+                style={{
+                  background: viewMode === "drafts" ? "rgba(255,255,255,0.25)" : "rgba(245, 158, 11, 0.14)",
+                  color: viewMode === "drafts" ? "#ffffff" : "var(--warning, #f59e0b)",
+                  padding: "0.08rem 0.45rem",
+                  borderRadius: "10px",
+                  fontSize: "0.72rem",
+                  fontWeight: 800,
+                }}
+              >
+                {jobs.filter((j) => !j.isArchived && j.deliveryStatus === "Draft").length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("completed")}
+              style={{
+                padding: "0.45rem 1rem",
+                borderRadius: "6px",
+                border: "none",
+                background: viewMode === "completed" ? "var(--success, #10b981)" : "transparent",
+                color: viewMode === "completed" ? "#ffffff" : "var(--text-dim)",
+                fontWeight: 700,
+                fontSize: "0.82rem",
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.45rem",
+                transition: "all 0.15s ease",
+              }}
+            >
+              <span>✅</span> Completed
+              <span
+                style={{
+                  background: viewMode === "completed" ? "rgba(255,255,255,0.25)" : "rgba(16, 185, 129, 0.12)",
+                  color: viewMode === "completed" ? "#ffffff" : "var(--success, #10b981)",
+                  padding: "0.08rem 0.45rem",
+                  borderRadius: "10px",
+                  fontSize: "0.72rem",
+                  fontWeight: 800,
+                }}
+              >
+                {jobs.filter((j) => !j.isArchived && j.deliveryStatus === "Delivered").length}
               </span>
             </button>
             <button
@@ -949,8 +1020,7 @@ export default function DispatchBoardPage({
                 }}
               >
                 {jobs.filter((j) => {
-                  const isArchived = j.isArchived === true;
-                  const matchesView = viewMode === "archived" ? isArchived : !isArchived;
+                  const matchesView = matchesViewMode(j);
                   const matchesStatus = statusFilter === "All" || j.deliveryStatus === statusFilter;
                   return matchesView && matchesStatus;
                 }).length}
@@ -959,8 +1029,7 @@ export default function DispatchBoardPage({
 
             {allTruckPlates.map((plate) => {
               const count = jobs.filter((j) => {
-                const isArchived = j.isArchived === true;
-                const matchesView = viewMode === "archived" ? isArchived : !isArchived;
+                const matchesView = matchesViewMode(j);
                 const matchesStatus = statusFilter === "All" || j.deliveryStatus === statusFilter;
                 return matchesView && matchesStatus && j.truckPlate === plate;
               }).length;
