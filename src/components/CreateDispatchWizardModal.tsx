@@ -229,8 +229,8 @@ export default function CreateDispatchWizardModal({
     }
 
     if (stepToValidate === 8) {
-      if (Number(freightFee) <= 0 || isNaN(Number(freightFee))) {
-        setFormValidationError("⚠️ Gross Freight Charge must be greater than ₱0.");
+      if (freightFee === "" || Number(freightFee) < 0 || isNaN(Number(freightFee))) {
+        setFormValidationError("⚠️ Gross Freight Charge must be ₱0 or greater.");
         return false;
       }
     }
