@@ -4,6 +4,7 @@ import { DispatchJob, TruckVehicle, WaybillReceipt, MaintenanceLog, FuelTopupLog
 import Header, { Tab } from "./components/Header";
 import TripRequestsPage from "./components/TripRequestsPage";
 import PublicTripRequestPage from "./components/PublicTripRequestPage";
+import PublicTrackPage from "./components/PublicTrackPage";
 import DispatchBoardPage from "./components/DispatchBoardPage";
 import FleetVehiclesPage from "./components/FleetVehiclesPage";
 import FuelManagementPage from "./components/FuelManagementPage";
@@ -58,9 +59,15 @@ export default function App() {
     return <TvKioskPage />;
   }
 
-  const isTripRequestMode = new URLSearchParams(window.location.search).get("mode") === "trip-request";
-  if (isTripRequestMode) {
+  const urlMode = new URLSearchParams(window.location.search).get("mode");
+  if (urlMode === "trip-request") {
     return <PublicTripRequestPage />;
+  }
+  if (urlMode === "track") {
+    return <PublicTrackPage mode="track" />;
+  }
+  if (urlMode === "driver-container") {
+    return <PublicTrackPage mode="driver-container" />;
   }
 
   const { showAlert, showConfirm } = useDialog();
@@ -1628,6 +1635,10 @@ export default function App() {
                 created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
               )`).catch(() => {});
+              await database.execute(`INSERT INTO neutruck.permissions (id, module_name, action_name) VALUES ('trip_requests', 'trip_requests', 'Access Trip Requests Queue (Monitoring)') ON CONFLICT (id) DO UPDATE SET module_name = 'trip_requests', action_name = EXCLUDED.action_name`).catch(() => {});
+              await database.execute(`INSERT INTO neutruck.roles (id, name, description) VALUES (5, 'Monitoring', 'Log, Confirm, Cancel & Monitor Trip Requests') ON CONFLICT (id) DO NOTHING`).catch(() => {});
+              await database.execute(`SELECT setval(pg_get_serial_sequence('neutruck.roles', 'id'), COALESCE((SELECT MAX(id) FROM neutruck.roles), 1), true)`).catch(() => {});
+              await database.execute(`INSERT INTO neutruck.role_permissions (role_id, permission_id) VALUES (1, 'trip_requests'), (2, 'trip_requests'), (5, 'trip_requests') ON CONFLICT DO NOTHING`).catch(() => {});
             } else {
               await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN driver_overtime_hours NUMERIC DEFAULT 0").catch(() => {});
               await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN helper_overtime_hours NUMERIC DEFAULT 0").catch(() => {});
@@ -3231,7 +3242,13 @@ function AppContent({
   handleUpdateTruckModel,
   handleDeleteTruckModel,
 }: any) {
-  const { user, logout } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
+
+  useEffect(() => {
+    if (user && activeTab === "dispatch" && !hasPermission("dispatch") && hasPermission("trip_requests")) {
+      setActiveTab("trip-requests");
+    }
+  }, [user, activeTab]);
 
   return (
     <div className="app-container">

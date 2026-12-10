@@ -64,6 +64,7 @@ export default function ClientShippersPage({
   const { showAlert, showConfirm } = useDialog();
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [copiedClientLinkId, setCopiedClientLinkId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [formColumns, setFormColumns] = useState<BillingColumnConfig[]>(DEFAULT_BILLING_COLUMNS);
   const [search, setSearch] = useState("");
@@ -576,7 +577,19 @@ export default function ClientShippersPage({
                     </td>
                     <td style={{ textAlign: "right" }}>
                       {user ? (
-                        <div style={{ display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}>
+                        <div style={{ display: "flex", gap: "0.5rem", justifyContent: "flex-end", flexWrap: "wrap" }}>
+                          <button
+                            className="btn btn-outline btn-sm"
+                            onClick={() => {
+                              const url = `${window.location.origin}${window.location.pathname}?mode=trip-request&client=${encodeURIComponent(c.id)}`;
+                              navigator.clipboard?.writeText(url).catch(() => {});
+                              setCopiedClientLinkId(c.id);
+                              setTimeout(() => setCopiedClientLinkId((prev) => (prev === c.id ? null : prev)), 2200);
+                            }}
+                            title="Copy shipper-only Trip Request link"
+                          >
+                            {copiedClientLinkId === c.id ? "✅ Copied!" : "🔗 Request Link"}
+                          </button>
                           <button
                             className="btn btn-outline btn-sm"
                             onClick={() => openEdit(c)}

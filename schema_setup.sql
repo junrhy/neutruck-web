@@ -286,11 +286,15 @@ VALUES
     (1, 'Admin', 'Full System Administrator Access'),
     (2, 'Dispatcher', 'Dispatch Board, Waybills & Fleet Operations'),
     (3, 'Fleet Manager', 'Fleet Vehicles Register & Repair Maintenance'),
-    (4, 'Gate Inspector', 'Truck Entry & Haul Waybill Inspections')
+    (4, 'Gate Inspector', 'Truck Entry & Haul Waybill Inspections'),
+    (5, 'Monitoring', 'Log, Confirm, Cancel & Monitor Trip Requests')
 ON CONFLICT (id) DO NOTHING;
+
+SELECT setval(pg_get_serial_sequence('neutruck.roles', 'id'), COALESCE((SELECT MAX(id) FROM neutruck.roles), 1), true);
 
 -- Seed Default Permissions
 INSERT INTO neutruck.permissions (id, module_name, action_name) VALUES
+    ('trip_requests', 'trip_requests', 'Access Trip Requests Queue (Monitoring)'),
     ('dispatch', 'dispatch', 'Full Access to Dispatch Board'),
     ('delivery_status_in_transit', 'dispatch', 'Set Delivery Status to In Transit / RoRo'),
     ('delivery_status_delivered', 'dispatch', 'Set Delivery Status to Delivered'),
@@ -316,7 +320,7 @@ ON CONFLICT (id) DO UPDATE SET module_name = EXCLUDED.module_name, action_name =
 
 -- Seed Admin Permissions
 INSERT INTO neutruck.role_permissions (role_id, permission_id) VALUES
-    (1, 'dispatch'), (1, 'delivery_status_in_transit'), (1, 'delivery_status_delivered'),
+    (1, 'trip_requests'), (1, 'dispatch'), (1, 'delivery_status_in_transit'), (1, 'delivery_status_delivered'),
     (1, 'delivery_status_cancelled'), (1, 'fleet'), (1, 'waybills'),
     (1, 'billing_status_prepared'), (1, 'billing_status_checked'), (1, 'billing_status_approved'),
     (1, 'maintenance'), (1, 'reports'), (1, 'report_daily_trip'), (1, 'report_billing_statement'),
@@ -327,8 +331,13 @@ ON CONFLICT DO NOTHING;
 
 -- Seed Dispatcher Permissions
 INSERT INTO neutruck.role_permissions (role_id, permission_id) VALUES
-    (2, 'dispatch'), (2, 'fleet'), (2, 'waybills'), (2, 'billing_status_prepared'),
+    (2, 'trip_requests'), (2, 'dispatch'), (2, 'fleet'), (2, 'waybills'), (2, 'billing_status_prepared'),
     (2, 'billing_status_checked'), (2, 'delivery_status_in_transit'), (2, 'delivery_status_delivered')
+ON CONFLICT DO NOTHING;
+
+-- Seed Monitoring Permissions
+INSERT INTO neutruck.role_permissions (role_id, permission_id) VALUES
+    (5, 'trip_requests')
 ON CONFLICT DO NOTHING;
 
 -- Seed Fleet Manager Permissions

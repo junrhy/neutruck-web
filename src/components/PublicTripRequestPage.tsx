@@ -16,12 +16,14 @@ function MobileCombobox({
   options,
   placeholder,
   disabled = false,
+  hasError = false,
 }: {
   value: string;
   onChange: (val: string) => void;
   options: ComboboxOption[];
   placeholder: string;
   disabled?: boolean;
+  hasError?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -61,10 +63,14 @@ function MobileCombobox({
           }}
           style={{
             width: "100%",
-            minHeight: "46px",
-            fontSize: "0.95rem",
-            paddingRight: disabled ? "0.75rem" : value ? "3.8rem" : "2.2rem",
+            minHeight: "38px",
+            fontSize: "0.88rem",
+            padding: "0.4rem 0.65rem",
+            paddingRight: disabled ? "0.65rem" : value ? "3.4rem" : "2rem",
             opacity: disabled ? 0.85 : 1,
+            boxSizing: "border-box",
+            borderColor: hasError ? "#dc2626" : undefined,
+            boxShadow: hasError ? "0 0 0 2px rgba(220, 38, 38, 0.15)" : undefined,
           }}
         />
         {!disabled && value && (
@@ -200,7 +206,16 @@ export default function PublicTripRequestPage() {
   const [submittedBy, setSubmittedBy] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
+  const [copiedTrackLink, setCopiedTrackLink] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    clientName?: string;
+    pickupLocation?: string;
+    dropoffLocation?: string;
+  }>({});
+  const clientFieldRef = useRef<HTMLDivElement>(null);
+  const pickupFieldRef = useRef<HTMLDivElement>(null);
+  const dropoffFieldRef = useRef<HTMLDivElement>(null);
   const [submittedSummary, setSubmittedSummary] = useState<{
     id: string;
     clientName: string;
@@ -312,11 +327,15 @@ export default function PublicTripRequestPage() {
 
   const handleClientChange = (val: string) => {
     setClientName(val);
+    if (val.trim() && fieldErrors.clientName) {
+      setFieldErrors((prev) => ({ ...prev, clientName: undefined }));
+    }
     const matched = clients.find((c) => c.companyName.toLowerCase() === val.trim().toLowerCase());
     if (matched) {
       if (matched.contactPhone) setClientPhone(matched.contactPhone);
       if (!pickupLocation && matched.defaultPickupLocation) {
         setPickupLocation(matched.defaultPickupLocation);
+        setFieldErrors((prev) => ({ ...prev, pickupLocation: undefined }));
       }
     }
   };
@@ -325,18 +344,36 @@ export default function PublicTripRequestPage() {
     e.preventDefault();
     setError(null);
 
+    const nextFieldErrors: {
+      clientName?: string;
+      pickupLocation?: string;
+      dropoffLocation?: string;
+    } = {};
+
     if (!clientName.trim()) {
-      setError("Please select or enter a Client / Shipper.");
-      return;
+      nextFieldErrors.clientName = "Client / Shipper is required.";
     }
     if (!pickupLocation.trim()) {
-      setError("Please select or enter a Pickup Origin.");
-      return;
+      nextFieldErrors.pickupLocation = "Pickup Origin is required.";
     }
     if (!dropoffLocation.trim()) {
-      setError("Please select or enter a Dropoff Destination.");
+      nextFieldErrors.dropoffLocation = "Dropoff Destination is required.";
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      const missingCount = Object.keys(nextFieldErrors).length;
+      setError(`Please fill in the ${missingCount} required field${missingCount > 1 ? "s" : ""} highlighted in red.`);
+      const firstInvalidRef = nextFieldErrors.clientName
+        ? clientFieldRef
+        : nextFieldErrors.pickupLocation
+          ? pickupFieldRef
+          : dropoffFieldRef;
+      firstInvalidRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
+
+    setFieldErrors({});
 
     setSubmitting(true);
     try {
@@ -410,7 +447,7 @@ export default function PublicTripRequestPage() {
       style={{
         minHeight: "100vh",
         background: "var(--bg-main, #f1f5f9)",
-        padding: "1rem",
+        padding: "0.5rem",
         display: "flex",
         justifyContent: "center",
         alignItems: "flex-start",
@@ -419,37 +456,36 @@ export default function PublicTripRequestPage() {
       <div
         style={{
           width: "100%",
-          maxWidth: "540px",
+          maxWidth: "480px",
           background: "var(--bg-card, #ffffff)",
           border: "1px solid var(--border)",
-          borderRadius: "16px",
-          boxShadow: "0 12px 32px rgba(0, 0, 0, 0.08)",
+          borderRadius: "12px",
+          boxShadow: "0 8px 24px rgba(0, 0, 0, 0.08)",
           overflow: "hidden",
-          marginTop: "0.5rem",
         }}
       >
         {/* Brand Header */}
         <div
           style={{
-            padding: "1.15rem 1.25rem",
+            padding: "0.75rem 1rem",
             borderBottom: "1px solid var(--border)",
             display: "flex",
             alignItems: "center",
-            gap: "0.75rem",
+            gap: "0.6rem",
             background: "var(--bg-main)",
           }}
         >
           {companyLogo ? (
-            <img src={companyLogo} alt={companyName} style={{ width: "36px", height: "36px", borderRadius: "8px", objectFit: "contain" }} />
+            <img src={companyLogo} alt={companyName} style={{ width: "30px", height: "30px", borderRadius: "6px", objectFit: "contain" }} />
           ) : (
-            <span style={{ fontSize: "1.5rem" }}>📥</span>
+            <span style={{ fontSize: "1.25rem" }}>📥</span>
           )}
           <div>
-            <div style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--text-main)" }}>
+            <div style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--text-main)", lineHeight: 1.2 }}>
               {companyName} — Trip Request
             </div>
-            <div style={{ fontSize: "0.76rem", color: "var(--text-dim)" }}>
-              Quick mobile booking intake (Pending Confirmation)
+            <div style={{ fontSize: "0.72rem", color: "var(--text-dim)" }}>
+              Quick mobile booking intake
             </div>
           </div>
         </div>
@@ -483,6 +519,19 @@ export default function PublicTripRequestPage() {
             </div>
             <button
               type="button"
+              className="btn btn-outline"
+              onClick={() => {
+                const trackUrl = `${window.location.origin}${window.location.pathname}?mode=track&req=${encodeURIComponent(submittedSummary.id)}`;
+                navigator.clipboard?.writeText(trackUrl).catch(() => {});
+                setCopiedTrackLink(true);
+                setTimeout(() => setCopiedTrackLink(false), 2200);
+              }}
+              style={{ width: "100%", minHeight: "42px", fontWeight: 700, fontSize: "0.88rem" }}
+            >
+              {copiedTrackLink ? "✅ Tracking Link Copied!" : "📍 Copy Live Tracking Link"}
+            </button>
+            <button
+              type="button"
               className="btn btn-primary"
               onClick={resetForAnother}
               style={{ width: "100%", minHeight: "46px", fontWeight: 800, fontSize: "0.95rem" }}
@@ -491,7 +540,7 @@ export default function PublicTripRequestPage() {
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "0.95rem" }}>
+          <form onSubmit={handleSubmit} style={{ padding: "0.85rem 1rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
             {error && (
               <div
                 style={{
@@ -508,29 +557,35 @@ export default function PublicTripRequestPage() {
               </div>
             )}
 
-            <div className="form-group" style={{ margin: 0 }}>
-              <label className="form-label">Client / Shipper *</label>
+            <div ref={clientFieldRef} className="form-group" style={{ margin: 0 }}>
+              <label className="form-label" style={{ fontSize: "0.76rem", marginBottom: "0.2rem" }}>Client / Shipper *</label>
               <MobileCombobox
                 value={clientName}
                 onChange={handleClientChange}
                 placeholder="Select or type shipper name"
                 disabled={lockedClient}
+                hasError={!!fieldErrors.clientName}
                 options={clients.map((c) => ({
                   id: c.id,
                   label: c.companyName,
                   sublabel: c.contactPhone || c.address || undefined,
                 }))}
               />
+              {fieldErrors.clientName && (
+                <div style={{ color: "#dc2626", fontSize: "0.74rem", fontWeight: 700, marginTop: "0.2rem" }}>
+                  ⚠️ {fieldErrors.clientName}
+                </div>
+              )}
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
-              <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label">Trip Type *</label>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.6rem" }}>
+              <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
+                <label className="form-label" style={{ fontSize: "0.76rem", marginBottom: "0.2rem" }}>Trip Type *</label>
                 <select
                   className="form-select"
                   value={tripType}
                   onChange={(e) => setTripType(e.target.value as TripType)}
-                  style={{ minHeight: "46px", fontSize: "0.92rem" }}
+                  style={{ width: "100%", minHeight: "38px", fontSize: "0.86rem", padding: "0.35rem 0.6rem", boxSizing: "border-box" }}
                 >
                   <option value="Withdrawal">⚓ Withdrawal</option>
                   <option value="Delivery">🚚 Delivery</option>
@@ -541,8 +596,8 @@ export default function PublicTripRequestPage() {
                 </select>
               </div>
 
-              <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label">Requested Date &amp; Time *</label>
+              <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
+                <label className="form-label" style={{ fontSize: "0.76rem", marginBottom: "0.2rem" }}>Requested Date &amp; Time *</label>
                 <input
                   type="datetime-local"
                   className="form-input"
@@ -554,87 +609,126 @@ export default function PublicTripRequestPage() {
                       : ""
                   }
                   onChange={(e) => setRequestedDate(e.target.value.replace("T", " "))}
-                  style={{ minHeight: "46px", fontSize: "0.9rem" }}
+                  style={{ width: "100%", minHeight: "38px", fontSize: "0.84rem", padding: "0.35rem 0.6rem", boxSizing: "border-box" }}
                 />
               </div>
             </div>
 
-            <div className="form-group" style={{ margin: 0 }}>
-              <label className="form-label">Pickup Origin *</label>
+            <div ref={pickupFieldRef} className="form-group" style={{ margin: 0 }}>
+              <label className="form-label" style={{ fontSize: "0.76rem", marginBottom: "0.2rem" }}>Pickup Origin *</label>
               <MobileCombobox
                 value={pickupLocation}
-                onChange={setPickupLocation}
+                onChange={(val) => {
+                  setPickupLocation(val);
+                  if (val.trim() && fieldErrors.pickupLocation) {
+                    setFieldErrors((prev) => ({ ...prev, pickupLocation: undefined }));
+                  }
+                }}
                 placeholder="Select or type pickup origin"
+                hasError={!!fieldErrors.pickupLocation}
                 options={origins.map((o) => ({
                   id: o.id,
                   label: o.hubName,
                   sublabel: o.cityProvince || undefined,
                 }))}
               />
+              {fieldErrors.pickupLocation && (
+                <div style={{ color: "#dc2626", fontSize: "0.74rem", fontWeight: 700, marginTop: "0.2rem" }}>
+                  ⚠️ {fieldErrors.pickupLocation}
+                </div>
+              )}
             </div>
 
-            <div className="form-group" style={{ margin: 0 }}>
-              <label className="form-label">Dropoff Destination *</label>
+            <div ref={dropoffFieldRef} className="form-group" style={{ margin: 0 }}>
+              <label className="form-label" style={{ fontSize: "0.76rem", marginBottom: "0.2rem" }}>Dropoff Destination *</label>
               <MobileCombobox
                 value={dropoffLocation}
-                onChange={setDropoffLocation}
+                onChange={(val) => {
+                  setDropoffLocation(val);
+                  if (val.trim() && fieldErrors.dropoffLocation) {
+                    setFieldErrors((prev) => ({ ...prev, dropoffLocation: undefined }));
+                  }
+                }}
                 placeholder="Select or type dropoff destination"
+                hasError={!!fieldErrors.dropoffLocation}
                 options={destinations.map((d) => ({
                   id: d.id,
                   label: d.hubName,
                   sublabel: d.cityProvince || undefined,
                 }))}
               />
+              {fieldErrors.dropoffLocation && (
+                <div style={{ color: "#dc2626", fontSize: "0.74rem", fontWeight: 700, marginTop: "0.2rem" }}>
+                  ⚠️ {fieldErrors.dropoffLocation}
+                </div>
+              )}
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
-              <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label">Van / Truck Size (Optional)</label>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0.6rem" }}>
+              <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
+                <label className="form-label" style={{ fontSize: "0.76rem", marginBottom: "0.2rem" }}>Van / Truck Size</label>
                 <input
                   type="text"
                   className="form-input"
                   placeholder="e.g. 20ft, 40ft, 10W"
                   value={vanSize}
                   onChange={(e) => setVanSize(e.target.value)}
-                  style={{ minHeight: "46px" }}
+                  style={{ width: "100%", minHeight: "38px", fontSize: "0.86rem", padding: "0.35rem 0.6rem", boxSizing: "border-box" }}
                 />
               </div>
 
-              <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label">Container # (Optional)</label>
+              <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
+                <label className="form-label" style={{ fontSize: "0.76rem", marginBottom: "0.2rem" }}>Container #</label>
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="Can add later"
+                  placeholder="Optional"
                   value={containerNumber}
                   onChange={(e) => setContainerNumber(e.target.value)}
-                  style={{ minHeight: "46px" }}
+                  style={{ width: "100%", minHeight: "38px", fontSize: "0.86rem", padding: "0.35rem 0.6rem", boxSizing: "border-box" }}
                 />
               </div>
             </div>
 
             <div className="form-group" style={{ margin: 0 }}>
-              <label className="form-label">Submitted By (Optional)</label>
+              <label className="form-label" style={{ fontSize: "0.76rem", marginBottom: "0.2rem" }}>Submitted By (Optional)</label>
               <input
                 type="text"
                 className="form-input"
                 placeholder="Your name (Monitoring / Shipper)"
                 value={submittedBy}
                 onChange={(e) => setSubmittedBy(e.target.value)}
-                style={{ minHeight: "46px" }}
+                style={{ width: "100%", minHeight: "38px", fontSize: "0.86rem", padding: "0.35rem 0.6rem", boxSizing: "border-box" }}
               />
             </div>
 
             <div className="form-group" style={{ margin: 0 }}>
-              <label className="form-label">Notes / Instructions (Optional)</label>
+              <label className="form-label" style={{ fontSize: "0.76rem", marginBottom: "0.2rem" }}>Notes / Instructions (Optional)</label>
               <textarea
                 className="form-input"
                 rows={2}
                 placeholder="e.g. Call consignee 1 hr before arrival..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
+                style={{ width: "100%", fontSize: "0.86rem", padding: "0.4rem 0.6rem", boxSizing: "border-box" }}
               />
             </div>
+
+            {error && (
+              <div
+                style={{
+                  padding: "0.55rem 0.75rem",
+                  background: "rgba(239, 68, 68, 0.12)",
+                  border: "1px solid rgba(239, 68, 68, 0.35)",
+                  borderRadius: "8px",
+                  color: "#dc2626",
+                  fontSize: "0.8rem",
+                  fontWeight: 700,
+                }}
+              >
+                ⚠️ {error}
+              </div>
+            )}
 
             <button
               type="submit"
@@ -642,10 +736,10 @@ export default function PublicTripRequestPage() {
               className="btn btn-primary"
               style={{
                 width: "100%",
-                minHeight: "48px",
+                minHeight: "42px",
                 fontWeight: 800,
-                fontSize: "0.98rem",
-                marginTop: "0.25rem",
+                fontSize: "0.92rem",
+                marginTop: "0.15rem",
               }}
             >
               {submitting ? "⏳ Submitting..." : "📥 Submit Trip Request"}

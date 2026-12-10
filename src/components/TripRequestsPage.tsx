@@ -243,13 +243,22 @@ export default function TripRequestsPage({
   onOpenRoroPage,
   onOpenDestinationsPage,
 }: TripRequestsPageProps) {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const canIssueDispatch =
+    !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("dispatch");
   const { showConfirm } = useDialog();
 
   const [statusTab, setStatusTab] = useState<TripRequestStatus | "All">("Pending Confirmation");
   const [search, setSearch] = useState("");
   const [isReloading, setIsReloading] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedCardKey, setCopiedCardKey] = useState<string | null>(null);
+
+  const copyCardText = (key: string, text: string) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedCardKey(key);
+    setTimeout(() => setCopiedCardKey((prev) => (prev === key ? null : prev)), 2200);
+  };
 
   // Add / Edit Request Modal state
   const [showRequestModal, setShowRequestModal] = useState(false);
@@ -442,9 +451,9 @@ export default function TripRequestsPage({
               setTimeout(() => setCopiedLink(false), 2500);
             }}
             style={{ minHeight: "42px", padding: "0 0.9rem", fontWeight: 700 }}
-            title="Copy standalone mobile Trip Request form link"
+            title="Copy Trip Request form link"
           >
-            {copiedLink ? "✅ Link Copied!" : "🔗 Copy Mobile Link"}
+            {copiedLink ? "✅ Link Copied!" : "🔗 Copy Request Form Link"}
           </button>
           <button
             type="button"
@@ -758,7 +767,7 @@ export default function TripRequestsPage({
                   </div>
                 )}
 
-                {req.status === "Dispatched" && (
+                  {req.status === "Dispatched" && (
                   <div
                     style={{
                       fontSize: "0.78rem",
@@ -772,6 +781,46 @@ export default function TripRequestsPage({
                     🚛 Issued Dispatch: {linkedJob ? `${linkedJob.waybillNumber || linkedJob.id} (${linkedJob.truckPlate})` : req.linkedJobId || "Linked"}
                   </div>
                 )}
+
+                {/* Quick Share Row (Copy Viber/SMS Status & Driver Container Link) */}
+                <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      const baseUrl = `${window.location.origin}${window.location.pathname}`;
+                      const trackUrl = `${baseUrl}?mode=track&req=${encodeURIComponent(req.id)}`;
+                      const lines = [
+                        `📦 Trip Update — ${req.clientName}`,
+                        `Type: ${req.tripType}`,
+                        `Route: ${req.pickupLocation} -> ${req.dropoffLocation}`,
+                        `Status: ${req.status}${linkedJob ? ` (${linkedJob.truckPlate} / ${linkedJob.driverName})` : ""}`,
+                        req.containerNumber ? `Container #: ${req.containerNumber}` : "",
+                        `Track live: ${trackUrl}`,
+                      ].filter(Boolean);
+                      copyCardText(`status-${req.id}`, lines.join("\n"));
+                    }}
+                    style={{ fontSize: "0.74rem", padding: "0.25rem 0.55rem" }}
+                  >
+                    {copiedCardKey === `status-${req.id}` ? "✅ Status Copied!" : "📋 Copy Status"}
+                  </button>
+
+                  {req.status !== "Cancelled" && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => {
+                        const baseUrl = `${window.location.origin}${window.location.pathname}`;
+                        const driverUrl = `${baseUrl}?mode=driver-container&req=${encodeURIComponent(req.id)}`;
+                        copyCardText(`driver-${req.id}`, driverUrl);
+                      }}
+                      style={{ fontSize: "0.74rem", padding: "0.25rem 0.55rem" }}
+                      title="Send this link to the driver so they can enter the Container # on site"
+                    >
+                      {copiedCardKey === `driver-${req.id}` ? "✅ Driver Link Copied!" : "📦 Driver Link"}
+                    </button>
+                  )}
+                </div>
 
                 {/* Action Buttons (Large touch targets for mobile) */}
                 <div style={{ display: "flex", gap: "0.5rem", marginTop: "auto", paddingTop: "0.4rem", borderTop: "1px solid var(--border)", flexWrap: "wrap" }}>
@@ -819,23 +868,25 @@ export default function TripRequestsPage({
 
                   {req.status === "Confirmed" && (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => setDispatchingRequest(req)}
-                        style={{
-                          flex: 1,
-                          minHeight: "42px",
-                          borderRadius: "8px",
-                          border: "none",
-                          background: "var(--primary)",
-                          color: "#ffffff",
-                          fontWeight: 800,
-                          fontSize: "0.86rem",
-                          cursor: "pointer",
-                        }}
-                      >
-                        🚛 Issue Dispatch
-                      </button>
+                      {canIssueDispatch && (
+                        <button
+                          type="button"
+                          onClick={() => setDispatchingRequest(req)}
+                          style={{
+                            flex: 1,
+                            minHeight: "42px",
+                            borderRadius: "8px",
+                            border: "none",
+                            background: "var(--primary)",
+                            color: "#ffffff",
+                            fontWeight: 800,
+                            fontSize: "0.86rem",
+                            cursor: "pointer",
+                          }}
+                        >
+                          🚛 Issue Dispatch
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -957,14 +1008,14 @@ export default function TripRequestsPage({
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
-                <div className="form-group" style={{ margin: 0 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "0.75rem" }}>
+                <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
                   <label className="form-label">Trip Type *</label>
                   <select
                     className="form-select"
                     value={tripType}
                     onChange={(e) => setTripType(e.target.value as TripType)}
-                    style={{ minHeight: "42px" }}
+                    style={{ width: "100%", minHeight: "42px", boxSizing: "border-box" }}
                   >
                     <option value="Withdrawal">⚓ Withdrawal</option>
                     <option value="Delivery">🚚 Delivery</option>
@@ -975,7 +1026,7 @@ export default function TripRequestsPage({
                   </select>
                 </div>
 
-                <div className="form-group" style={{ margin: 0 }}>
+                <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
                   <label className="form-label">Requested Date &amp; Time *</label>
                   <input
                     type="datetime-local"
@@ -988,7 +1039,7 @@ export default function TripRequestsPage({
                         : ""
                     }
                     onChange={(e) => setRequestedDate(e.target.value.replace("T", " "))}
-                    style={{ minHeight: "42px" }}
+                    style={{ width: "100%", minHeight: "42px", boxSizing: "border-box" }}
                   />
                 </div>
               </div>
@@ -1021,8 +1072,8 @@ export default function TripRequestsPage({
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
-                <div className="form-group" style={{ margin: 0 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "0.75rem" }}>
+                <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
                   <label className="form-label">Van / Truck Size (Optional)</label>
                   <input
                     type="text"
@@ -1030,11 +1081,11 @@ export default function TripRequestsPage({
                     placeholder="e.g. 20ft, 40ft, 10W"
                     value={vanSize}
                     onChange={(e) => setVanSize(e.target.value)}
-                    style={{ minHeight: "42px" }}
+                    style={{ width: "100%", minHeight: "42px", boxSizing: "border-box" }}
                   />
                 </div>
 
-                <div className="form-group" style={{ margin: 0 }}>
+                <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
                   <label className="form-label">Container # (Optional)</label>
                   <input
                     type="text"
@@ -1042,7 +1093,7 @@ export default function TripRequestsPage({
                     placeholder="Can add later"
                     value={containerNumber}
                     onChange={(e) => setContainerNumber(e.target.value)}
-                    style={{ minHeight: "42px" }}
+                    style={{ width: "100%", minHeight: "42px", boxSizing: "border-box" }}
                   />
                 </div>
               </div>

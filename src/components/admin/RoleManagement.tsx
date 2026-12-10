@@ -7,6 +7,7 @@ interface RoleManagementProps {
 }
 
 const DEFAULT_MODULES = [
+  { id: "trip_requests", name: "📥 Trip Requests (Monitoring)" },
   { id: "dispatch", name: "📦 Dispatch Board & GPS Map" },
   { id: "fleet", name: "🚚 Fleet Vehicles & Operations (Fuel, Inspections, Drivers, Helpers, Clients, RoRo, Destinations)" },
   { id: "waybills", name: "📑 Waybills & Freight Billing" },
@@ -26,6 +27,7 @@ export default function RoleManagement({ db }: RoleManagementProps) {
   const [editingRole, setEditingRole] = useState<(Partial<Role> & { permission_ids: string[] }) | null>(null);
 
   const ALL_SYSTEM_PERMISSIONS: Permission[] = [
+    { id: "trip_requests", module_name: "trip_requests", action_name: "Access Trip Requests Queue (Monitoring)" },
     { id: "dispatch", module_name: "dispatch", action_name: "Full Access to Dispatch Board & Map" },
     { id: "delivery_status_in_transit", module_name: "dispatch", action_name: "Set Delivery Status to In Transit / RoRo" },
     { id: "delivery_status_delivered", module_name: "dispatch", action_name: "Set Delivery Status to Delivered" },

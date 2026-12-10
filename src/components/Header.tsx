@@ -138,7 +138,7 @@ export default function Header({
       {user && (
         <div className="nav-tabs" style={{ gap: "0.5rem" }}>
           {/* GROUP 1: OPERATIONS */}
-          {(hasPermission("dispatch") || hasPermission("fleet")) && (
+          {(hasPermission("dispatch") || hasPermission("fleet") || hasPermission("trip_requests")) && (
             <div
               className="nav-dropdown-wrapper"
               style={{ position: "relative" }}
@@ -157,7 +157,7 @@ export default function Header({
               {openDropdown === "operations" && (
                 <div className="nav-dropdown-menu" style={{ display: "flex" }}>
                   <div className="nav-dropdown-content">
-                    {hasPermission("dispatch") && (
+                    {(hasPermission("trip_requests") || hasPermission("dispatch")) && (
                       <button className={`dropdown-item ${activeTab === "trip-requests" ? "active" : ""}`} onClick={() => handleSelectTab("trip-requests")}>
                         <span className="menu-icon">📥</span> Trip Requests
                       </button>
