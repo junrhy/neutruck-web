@@ -5,6 +5,7 @@ import Header, { Tab } from "./components/Header";
 import TripRequestsPage from "./components/TripRequestsPage";
 import PublicTripRequestPage from "./components/PublicTripRequestPage";
 import PublicTrackPage from "./components/PublicTrackPage";
+import ShipperPortalPage from "./components/ShipperPortalPage";
 import DispatchBoardPage from "./components/DispatchBoardPage";
 import FleetVehiclesPage from "./components/FleetVehiclesPage";
 import FuelManagementPage from "./components/FuelManagementPage";
@@ -68,6 +69,9 @@ export default function App() {
   }
   if (urlMode === "driver-container") {
     return <PublicTrackPage mode="driver-container" />;
+  }
+  if (urlMode === "shipper-portal") {
+    return <ShipperPortalPage />;
   }
 
   const { showAlert, showConfirm } = useDialog();
@@ -671,6 +675,7 @@ export default function App() {
   };
 
   const handleUpdateTripRequest = async (updated: TripRequest) => {
+    const previous = tripRequests.find((r) => r.id === updated.id);
     setTripRequests((prev) => {
       const next = prev.map((r) => (r.id === updated.id ? updated : r));
       localStorage.setItem("neutruck_trip_requests", JSON.stringify(next));
@@ -713,6 +718,16 @@ export default function App() {
         console.error("[DB ERROR]: Failed to update trip request:", err);
         showAlert(`Failed to update trip request in DB: ${err.message || String(err)}`, "Database Error", "danger");
       }
+    }
+
+    // Auto-send SMS with live tracking link when status transitions to Confirmed or Cancelled
+    if (previous?.status !== updated.status && (updated.status === "Confirmed" || updated.status === "Cancelled")) {
+      const trackUrl = `${window.location.origin}${window.location.pathname}?mode=track&req=${encodeURIComponent(updated.id)}`;
+      const msg =
+        updated.status === "Confirmed"
+          ? `Trip Request CONFIRMED for ${updated.clientName} (${updated.tripType}: ${updated.pickupLocation} to ${updated.dropoffLocation}). Track live: ${trackUrl}`
+          : `Trip Request CANCELLED for ${updated.clientName} (${updated.pickupLocation} to ${updated.dropoffLocation})${updated.cancellationReason ? ` - Reason: ${updated.cancellationReason}` : ""}. Details: ${trackUrl}`;
+      triggerSMSBroadcast(updated.clientName, updated.clientPhone, updated.id, msg);
     }
   };
 
@@ -1639,6 +1654,17 @@ export default function App() {
               await database.execute(`INSERT INTO neutruck.roles (id, name, description) VALUES (5, 'Monitoring', 'Log, Confirm, Cancel & Monitor Trip Requests') ON CONFLICT (id) DO NOTHING`).catch(() => {});
               await database.execute(`SELECT setval(pg_get_serial_sequence('neutruck.roles', 'id'), COALESCE((SELECT MAX(id) FROM neutruck.roles), 1), true)`).catch(() => {});
               await database.execute(`INSERT INTO neutruck.role_permissions (role_id, permission_id) VALUES (1, 'trip_requests'), (2, 'trip_requests'), (5, 'trip_requests') ON CONFLICT DO NOTHING`).catch(() => {});
+              await database.execute(`CREATE TABLE IF NOT EXISTS neutruck.shipper_accounts (
+                id VARCHAR(64) PRIMARY KEY,
+                client_id VARCHAR(64) NOT NULL REFERENCES neutruck.client_shippers(id) ON DELETE CASCADE,
+                company_name VARCHAR(255) NOT NULL,
+                contact_name VARCHAR(255) NOT NULL,
+                username VARCHAR(128) NOT NULL UNIQUE,
+                password_hash VARCHAR(255) NOT NULL,
+                is_active BOOLEAN DEFAULT TRUE,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+              )`).catch(() => {});
             } else {
               await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN driver_overtime_hours NUMERIC DEFAULT 0").catch(() => {});
               await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN helper_overtime_hours NUMERIC DEFAULT 0").catch(() => {});
@@ -3424,6 +3450,7 @@ function AppContent({
 
             {activeTab === "clients" && (
               <ClientShippersPage
+                db={db}
                 clients={clients}
                 jobs={jobs}
                 onAddClient={handleAddClient}

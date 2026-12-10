@@ -377,7 +377,9 @@ export default function PublicTripRequestPage() {
 
     setSubmitting(true);
     try {
-      const id = `REQ-${Date.now()}`;
+      const now = new Date();
+      const yymmdd = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+      const id = `REQ-${yymmdd}-${Math.floor(100 + Math.random() * 900)}`;
       const createdByLabel = submittedBy.trim() || (lockedClient ? `${clientName.trim()} (Shipper)` : "Monitoring Mobile");
 
       if (db) {
@@ -512,6 +514,17 @@ export default function PublicTripRequestPage() {
                 gap: "0.25rem",
               }}
             >
+              <div>
+                <strong>Request ID:</strong>{" "}
+                <a
+                  href={`${window.location.origin}${window.location.pathname}?mode=track&req=${encodeURIComponent(submittedSummary.id)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontFamily: "monospace", color: "var(--primary)", fontWeight: 700, textDecoration: "none" }}
+                >
+                  📍 {submittedSummary.id}
+                </a>
+              </div>
               <div><strong>Shipper:</strong> {submittedSummary.clientName}</div>
               <div><strong>Trip Type:</strong> {submittedSummary.tripType}</div>
               <div><strong>Route:</strong> {submittedSummary.route}</div>

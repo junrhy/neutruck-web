@@ -346,9 +346,12 @@ export default function TripRequestsPage({
       return;
     }
 
-    const nowStr = new Date().toISOString();
+    const now = new Date();
+    const yymmdd = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+    const shortRand = Math.floor(100 + Math.random() * 900);
+    const nowStr = now.toISOString();
     const payload: TripRequest = {
-      id: editingRequest?.id || `REQ-${Date.now()}`,
+      id: editingRequest?.id || `REQ-${yymmdd}-${shortRand}`,
       clientName: clientName.trim(),
       clientPhone: clientPhone.trim() || undefined,
       tripType,
@@ -407,6 +410,7 @@ export default function TripRequestsPage({
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return (
+      r.id.toLowerCase().includes(q) ||
       r.clientName.toLowerCase().includes(q) ||
       r.pickupLocation.toLowerCase().includes(q) ||
       r.dropoffLocation.toLowerCase().includes(q) ||
@@ -611,6 +615,25 @@ export default function TripRequestsPage({
                     >
                       {req.tripType}
                     </span>
+                    <a
+                      href={`${window.location.origin}${window.location.pathname}?mode=track&req=${encodeURIComponent(req.id)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Open live tracking page for this request"
+                      style={{
+                        fontFamily: "monospace",
+                        fontSize: "0.72rem",
+                        fontWeight: 700,
+                        color: "var(--primary)",
+                        background: "var(--bg-main)",
+                        border: "1px solid var(--border)",
+                        padding: "0.14rem 0.45rem",
+                        borderRadius: "6px",
+                        textDecoration: "none",
+                      }}
+                    >
+                      📍 {req.id}
+                    </a>
                   </div>
 
                   {req.status !== "Dispatched" && (
@@ -791,7 +814,7 @@ export default function TripRequestsPage({
                       const baseUrl = `${window.location.origin}${window.location.pathname}`;
                       const trackUrl = `${baseUrl}?mode=track&req=${encodeURIComponent(req.id)}`;
                       const lines = [
-                        `📦 Trip Update — ${req.clientName}`,
+                        `📦 Trip Update (${req.id}) — ${req.clientName}`,
                         `Type: ${req.tripType}`,
                         `Route: ${req.pickupLocation} -> ${req.dropoffLocation}`,
                         `Status: ${req.status}${linkedJob ? ` (${linkedJob.truckPlate} / ${linkedJob.driverName})` : ""}`,

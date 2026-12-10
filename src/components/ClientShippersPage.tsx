@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { ClientShipper, DispatchJob, BillingColumnConfig } from "../types";
+import Database from "@tauri-apps/plugin-sql";
+import { ClientShipper, DispatchJob, BillingColumnConfig, ShipperAccount } from "../types";
 import { useAuth } from "../hooks/useAuth";
 import { useDialog } from "./common/CustomDialogModal";
 
 interface ClientShippersPageProps {
+  db?: Database | null;
   clients: ClientShipper[];
   jobs: DispatchJob[];
   onAddClient: (client: Omit<ClientShipper, "id">) => void;
@@ -54,6 +56,7 @@ const EMPTY_FORM = {
 };
 
 export default function ClientShippersPage({
+  db,
   clients,
   jobs,
   onAddClient,
@@ -65,6 +68,80 @@ export default function ClientShippersPage({
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [copiedClientLinkId, setCopiedClientLinkId] = useState<string | null>(null);
+  const [portalClient, setPortalClient] = useState<ClientShipper | null>(null);
+  const [portalAccounts, setPortalAccounts] = useState<ShipperAccount[]>([]);
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [portalContactName, setPortalContactName] = useState("");
+  const [portalUsername, setPortalUsername] = useState("");
+  const [portalPassword, setPortalPassword] = useState("");
+  const [portalError, setPortalError] = useState<string | null>(null);
+  const [copiedPortalUrl, setCopiedPortalUrl] = useState(false);
+
+  const openPortalModal = async (client: ClientShipper) => {
+    setPortalClient(client);
+    setPortalContactName(client.contactPerson || "");
+    setPortalUsername("");
+    setPortalPassword("");
+    setPortalError(null);
+    setPortalAccounts([]);
+    if (!db) return;
+    setPortalLoading(true);
+    try {
+      const rows = await db
+        .select<any[]>("SELECT * FROM neutruck.shipper_accounts WHERE client_id = $1 ORDER BY created_at DESC", [client.id])
+        .catch(() => []);
+      setPortalAccounts(
+        (rows || []).map((r) => ({
+          id: r.id,
+          clientId: r.client_id,
+          companyName: r.company_name,
+          contactName: r.contact_name,
+          username: r.username,
+          isActive: Boolean(r.is_active),
+          createdAt: r.created_at,
+        }))
+      );
+    } finally {
+      setPortalLoading(false);
+    }
+  };
+
+  const handleCreatePortalAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!db || !portalClient) return;
+    setPortalError(null);
+    if (!portalContactName.trim() || !portalUsername.trim() || !portalPassword.trim()) {
+      setPortalError("Contact Name, Username, and Password are required.");
+      return;
+    }
+    try {
+      const id = `SHP-ACC-${Date.now()}`;
+      await db.execute(
+        `INSERT INTO neutruck.shipper_accounts (id, client_id, company_name, contact_name, username, password_hash, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, TRUE)`,
+        [id, portalClient.id, portalClient.companyName, portalContactName.trim(), portalUsername.trim(), portalPassword.trim()]
+      );
+      setPortalUsername("");
+      setPortalPassword("");
+      await openPortalModal(portalClient);
+    } catch (err: any) {
+      setPortalError(err?.message || "Failed to create portal account.");
+    }
+  };
+
+  const handleTogglePortalAccount = async (acc: ShipperAccount) => {
+    if (!db || !portalClient) return;
+    await db.execute("UPDATE neutruck.shipper_accounts SET is_active = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2", [!acc.isActive, acc.id]);
+    await openPortalModal(portalClient);
+  };
+
+  const handleDeletePortalAccount = async (acc: ShipperAccount) => {
+    if (!db || !portalClient) return;
+    const ok = await showConfirm(`Delete shipper portal login "${acc.username}"?`, "Delete Portal Account");
+    if (!ok) return;
+    await db.execute("DELETE FROM neutruck.shipper_accounts WHERE id = $1", [acc.id]);
+    await openPortalModal(portalClient);
+  };
   const [form, setForm] = useState(EMPTY_FORM);
   const [formColumns, setFormColumns] = useState<BillingColumnConfig[]>(DEFAULT_BILLING_COLUMNS);
   const [search, setSearch] = useState("");
@@ -580,6 +657,13 @@ export default function ClientShippersPage({
                         <div style={{ display: "flex", gap: "0.5rem", justifyContent: "flex-end", flexWrap: "wrap" }}>
                           <button
                             className="btn btn-outline btn-sm"
+                            onClick={() => openPortalModal(c)}
+                            title="Manage Shipper Booking Portal logins for this client"
+                          >
+                            🔐 Portal
+                          </button>
+                          <button
+                            className="btn btn-outline btn-sm"
                             onClick={() => {
                               const url = `${window.location.origin}${window.location.pathname}?mode=trip-request&client=${encodeURIComponent(c.id)}`;
                               navigator.clipboard?.writeText(url).catch(() => {});
@@ -619,6 +703,88 @@ export default function ClientShippersPage({
           </tbody>
         </table>
       </div>
+
+      {/* Shipper Booking Portal Accounts Modal */}
+      {portalClient && (
+        <div className="modal-overlay">
+          <div className="modal-container" style={{ maxWidth: "540px", maxHeight: "90vh", overflowY: "auto" }}>
+            <div style={{ padding: "1rem 1.25rem", borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 800 }}>🔐 Shipper Portal — {portalClient.companyName}</h3>
+                <div style={{ fontSize: "0.75rem", color: "var(--text-dim)" }}>Separate shipper logins (isolated from internal staff users)</div>
+              </div>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setPortalClient(null)}>✕ Close</button>
+            </div>
+
+            <div style={{ padding: "1.1rem 1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", background: "var(--bg-main)", padding: "0.6rem 0.85rem", borderRadius: "8px", border: "1px solid var(--border)" }}>
+                <span style={{ fontSize: "0.78rem", color: "var(--text-dim)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  Portal URL: <strong>?mode=shipper-portal</strong>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => {
+                    const url = `${window.location.origin}${window.location.pathname}?mode=shipper-portal`;
+                    navigator.clipboard?.writeText(url).catch(() => {});
+                    setCopiedPortalUrl(true);
+                    setTimeout(() => setCopiedPortalUrl(false), 2200);
+                  }}
+                >
+                  {copiedPortalUrl ? "✅ Copied!" : "🔗 Copy Portal Link"}
+                </button>
+              </div>
+
+              <form onSubmit={handleCreatePortalAccount} style={{ display: "flex", flexDirection: "column", gap: "0.65rem", padding: "0.85rem", background: "var(--bg-main)", borderRadius: "10px", border: "1px solid var(--border)" }}>
+                <div style={{ fontSize: "0.82rem", fontWeight: 800 }}>+ Add Shipper Login</div>
+                {portalError && (
+                  <div style={{ color: "#dc2626", fontSize: "0.78rem", fontWeight: 700 }}>⚠️ {portalError}</div>
+                )}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0.55rem" }}>
+                  <input type="text" className="form-input" placeholder="Contact Name *" value={portalContactName} onChange={(e) => setPortalContactName(e.target.value)} />
+                  <input type="text" className="form-input" placeholder="Username *" value={portalUsername} onChange={(e) => setPortalUsername(e.target.value)} />
+                  <input type="text" className="form-input" placeholder="Password *" value={portalPassword} onChange={(e) => setPortalPassword(e.target.value)} />
+                </div>
+                <button type="submit" className="btn btn-primary btn-sm" style={{ alignSelf: "flex-end", fontWeight: 800 }}>
+                  Create Portal Login
+                </button>
+              </form>
+
+              <div>
+                <div style={{ fontSize: "0.8rem", fontWeight: 800, marginBottom: "0.45rem" }}>Existing Portal Logins ({portalAccounts.length})</div>
+                {portalLoading ? (
+                  <div style={{ fontSize: "0.82rem", color: "var(--text-dim)" }}>Loading...</div>
+                ) : portalAccounts.length === 0 ? (
+                  <div style={{ fontSize: "0.82rem", color: "var(--text-dim)" }}>No portal logins yet for this shipper.</div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                    {portalAccounts.map((acc) => (
+                      <div key={acc.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", padding: "0.55rem 0.75rem", borderRadius: "8px", border: "1px solid var(--border)", background: "var(--bg-card)" }}>
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: "0.85rem" }}>
+                            {acc.username} <span style={{ fontWeight: 500, color: "var(--text-dim)" }}>({acc.contactName})</span>
+                          </div>
+                          <div style={{ fontSize: "0.72rem", color: acc.isActive ? "#059669" : "#dc2626", fontWeight: 700 }}>
+                            {acc.isActive ? "● Active" : "● Deactivated"}
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", gap: "0.35rem" }}>
+                          <button type="button" className="btn btn-outline btn-sm" onClick={() => handleTogglePortalAccount(acc)}>
+                            {acc.isActive ? "Disable" : "Enable"}
+                          </button>
+                          <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDeletePortalAccount(acc)}>
+                            🗑️
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

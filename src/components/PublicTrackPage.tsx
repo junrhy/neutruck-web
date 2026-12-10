@@ -356,8 +356,11 @@ export default function PublicTrackPage({ mode }: { mode: "track" | "driver-cont
                 gap: "0.3rem",
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-                <strong style={{ fontSize: "0.94rem" }}>{request.clientName}</strong>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                <div>
+                  <strong style={{ fontSize: "0.94rem" }}>{request.clientName}</strong>
+                  <div style={{ fontFamily: "monospace", fontSize: "0.72rem", color: "var(--text-dim)" }}>{request.id}</div>
+                </div>
                 <span
                   style={{
                     background: "var(--primary-alpha, rgba(2,132,199,0.12))",

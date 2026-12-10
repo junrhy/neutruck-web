@@ -485,6 +485,17 @@ export interface TripRequest {
   updatedAt?: string;
 }
 
+export interface ShipperAccount {
+  id: string;
+  clientId: string;
+  companyName: string;
+  contactName: string;
+  username: string;
+  passwordHash?: string;
+  isActive: boolean;
+  createdAt?: string;
+}
+
 export interface BackupImportResult {
   success: boolean;
   message: string;
