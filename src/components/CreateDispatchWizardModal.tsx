@@ -27,6 +27,7 @@ interface CreateDispatchWizardModalProps {
   destinations?: DropoffDestination[];
   onSubmit: (job: Omit<DispatchJob, "id"> & { id: string }) => Promise<void>;
   onSaveDraft?: (job: Omit<DispatchJob, "id"> & { id: string }) => Promise<void>;
+  hideSaveDraft?: boolean;
   onClose: () => void;
   onOpenClientsPage?: () => void;
   onOpenRoroPage?: () => void;
@@ -46,6 +47,7 @@ export default function CreateDispatchWizardModal({
   destinations = [],
   onSubmit,
   onSaveDraft,
+  hideSaveDraft = false,
   onClose,
   onOpenClientsPage: _onOpenClientsPage,
   onOpenRoroPage,
@@ -62,8 +64,8 @@ export default function CreateDispatchWizardModal({
   // Form State initialized with initialJob (or prefillJob for follow-up trips) if present
   const [clientName, setClientName] = useState(seed?.clientName || "");
   const [clientPhone, setClientPhone] = useState(seed?.clientPhone || "");
-  const [waybillNumber, setWaybillNumber] = useState(initialJob?.waybillNumber || "");
-  const [referenceNumber, setReferenceNumber] = useState(initialJob?.referenceNumber || "");
+  const [waybillNumber, setWaybillNumber] = useState(seed?.waybillNumber || "");
+  const [referenceNumber, setReferenceNumber] = useState(seed?.referenceNumber || "");
   const [tripType, setTripType] = useState<
     "Withdrawal" | "Delivery" | "Pull Out" | "Returned" | "Withdrawal-Delivery" | "Pull Out-Returned"
   >(seed?.tripType || "Delivery");
@@ -845,7 +847,7 @@ export default function CreateDispatchWizardModal({
           </button>
 
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            {(!initialJob || initialJob.deliveryStatus === "Draft") && (
+            {!hideSaveDraft && (!initialJob || initialJob.deliveryStatus === "Draft") && (
               <button
                 type="button"
                 onClick={handleSaveDraft}

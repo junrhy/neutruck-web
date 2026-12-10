@@ -3,7 +3,16 @@ import Database from "@tauri-apps/plugin-sql";
 import { invoke } from "@tauri-apps/api/core";
 import { TripRequest, TripRequestStatus, TripType, PickupOrigin, DropoffDestination } from "../types";
 import { getAppNowString } from "../utils/dateUtils";
-import { getWaybillStatusLabel } from "../utils/statusLabels";
+
+function getPublicDeliveryStatusLabel(status?: string): string {
+  if (!status || status === "Pending" || status === "Dispatched") return "In Progress";
+  if (status === "Delivered") return "Completed";
+  if (status === "Cancelled") return "Cancelled";
+  if (status === "Onboard RoRo") return "Onboard Ferry (RoRo)";
+  if (status === "Port Queueing") return "At Port / Queueing";
+  if (status === "In Transit" || status === "Returning / En Route Garage") return "In Transit";
+  return status;
+}
 
 interface ShipperSession {
   id: string;
@@ -22,6 +31,25 @@ interface LinkedJobSummary {
   driverName: string;
   deliveryStatus: string;
   currentLocation?: string;
+  dispatchDate?: string;
+  updatedAt?: string;
+}
+
+function formatRunningDuration(dispatchDate?: string, endDate?: string): string | null {
+  if (!dispatchDate) return null;
+  const start = new Date(dispatchDate.includes(" ") && !dispatchDate.includes("T") ? dispatchDate.replace(" ", "T") : dispatchDate);
+  if (isNaN(start.getTime())) return null;
+  const end = endDate ? new Date(endDate) : new Date();
+  if (isNaN(end.getTime())) return null;
+  const diffMs = end.getTime() - start.getTime();
+  if (diffMs < 0) return null;
+  const totalMins = Math.floor(diffMs / 60000);
+  const days = Math.floor(totalMins / 1440);
+  const hours = Math.floor((totalMins % 1440) / 60);
+  const mins = totalMins % 60;
+  if (days > 0) return `${days}d ${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${mins}m`;
 }
 
 const SESSION_KEY = "neutruck_shipper_session";
@@ -105,6 +133,9 @@ export default function ShipperPortalPage() {
       requestedDate: r.requested_date,
       vanSize: r.van_size || undefined,
       containerNumber: r.container_number || undefined,
+      sealNumber: r.seal_number || undefined,
+      waybillNumber: r.waybill_number || undefined,
+      referenceNumber: r.reference_number || undefined,
       cargoDescription: r.cargo_description || undefined,
       notes: r.notes || undefined,
       status: (r.status || "Pending Confirmation") as TripRequestStatus,
@@ -136,7 +167,7 @@ export default function ShipperPortalPage() {
     if (linkedIds.length > 0) {
       const jobRows = await dbInstance
         .select<any[]>(
-          `SELECT id, waybill_number, truck_plate, driver_name, delivery_status, current_location FROM ${schemaPrefix}dispatch_jobs WHERE LOWER(client_name) = LOWER(${p1})`,
+          `SELECT id, waybill_number, truck_plate, driver_name, delivery_status, current_location, dispatch_date, updated_at FROM ${schemaPrefix}dispatch_jobs WHERE LOWER(client_name) = LOWER(${p1})`,
           [activeSession.companyName]
         )
         .catch(() => []);
@@ -149,6 +180,8 @@ export default function ShipperPortalPage() {
           driverName: j.driver_name || "",
           deliveryStatus: j.delivery_status || "Pending",
           currentLocation: j.current_location || undefined,
+          dispatchDate: j.dispatch_date || undefined,
+          updatedAt: j.updated_at || undefined,
         };
       });
       setLinkedJobsMap(map);
@@ -612,10 +645,13 @@ export default function ShipperPortalPage() {
                     <div><span style={{ color: "var(--text-dim)", fontSize: "0.7rem", fontWeight: 700 }}>DROPOFF: </span><strong>{req.dropoffLocation}</strong></div>
                   </div>
 
-                  <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", fontSize: "0.78rem", color: "var(--text-dim)" }}>
-                    <span>📅 {req.requestedDate}</span>
-                    {req.vanSize && <span>🚚 {req.vanSize}</span>}
-                    {req.containerNumber && <span style={{ color: "var(--primary)", fontWeight: 800 }}>📦 {req.containerNumber}</span>}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.18rem", fontSize: "0.78rem", color: "var(--text-main)" }}>
+                    <div><span style={{ color: "var(--text-dim)" }}>Requested:</span> {req.requestedDate}</div>
+                    {req.vanSize && <div><span style={{ color: "var(--text-dim)" }}>Van Size:</span> <strong>{req.vanSize}</strong></div>}
+                    {req.waybillNumber && <div><span style={{ color: "var(--text-dim)" }}>Waybill #:</span> <strong>{req.waybillNumber}</strong></div>}
+                    {req.sealNumber && <div><span style={{ color: "var(--text-dim)" }}>Seal #:</span> <strong>{req.sealNumber}</strong></div>}
+                    {req.referenceNumber && <div><span style={{ color: "var(--text-dim)" }}>Ref #:</span> <strong>{req.referenceNumber}</strong></div>}
+                    {req.containerNumber && <div><span style={{ color: "var(--text-dim)" }}>Container #:</span> <strong>{req.containerNumber}</strong></div>}
                   </div>
 
                   {req.notes && <div style={{ fontSize: "0.76rem", color: "var(--text-dim)", fontStyle: "italic" }}>📝 {req.notes}</div>}
@@ -624,7 +660,21 @@ export default function ShipperPortalPage() {
                     <div style={{ background: "rgba(2,132,199,0.06)", border: "1px solid rgba(2,132,199,0.22)", borderRadius: "8px", padding: "0.5rem 0.65rem", fontSize: "0.78rem", display: "flex", flexDirection: "column", gap: "0.15rem" }}>
                       <div><strong>Truck:</strong> {linkedJob.truckPlate} • <strong>Driver:</strong> {linkedJob.driverName}</div>
                       {linkedJob.waybillNumber && <div><strong>Waybill #:</strong> {linkedJob.waybillNumber}</div>}
-                      <div><strong>Delivery Status:</strong> {getWaybillStatusLabel(linkedJob.deliveryStatus)}</div>
+                      <div><strong>Delivery Status:</strong> {getPublicDeliveryStatusLabel(linkedJob.deliveryStatus)}</div>
+                      {linkedJob.currentLocation && <div><strong>📍 Current Location:</strong> {linkedJob.currentLocation}</div>}
+                      {(() => {
+                        const dur = formatRunningDuration(
+                          linkedJob.dispatchDate,
+                          linkedJob.deliveryStatus === "Delivered" ? linkedJob.updatedAt : undefined
+                        );
+                        if (!dur) return null;
+                        return (
+                          <div>
+                            <strong>{linkedJob.deliveryStatus === "Delivered" ? "⏱️ Total Trip Time:" : "⏱️ Running Time:"}</strong>{" "}
+                            {dur}
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
 

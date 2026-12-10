@@ -1,11 +1,12 @@
 import React, { useState } from "react";
-import { DispatchJob, WaybillReceipt, ClientShipper } from "../../types";
+import { DispatchJob, WaybillReceipt, ClientShipper, TripRequest } from "../../types";
 import { ReportHeader, isDateInRange } from "./reportUtils";
 import { getAppHour, getAppDayStr, formatHour12 } from "../../utils/dateUtils";
 
 interface TimePerformanceReportProps {
   jobs: DispatchJob[];
   receipts: WaybillReceipt[];
+  tripRequests?: TripRequest[];
   clients?: ClientShipper[];
   companyName: string;
   companyLogo?: string;
@@ -14,6 +15,7 @@ interface TimePerformanceReportProps {
 export const TimePerformanceReport: React.FC<TimePerformanceReportProps> = ({
   jobs,
   receipts,
+  tripRequests = [],
   companyName,
   companyLogo,
 }) => {
@@ -34,6 +36,19 @@ export const TimePerformanceReport: React.FC<TimePerformanceReportProps> = ({
   const filteredReceipts = receipts.filter((r) =>
     isDateInRange(r.timestamp, dateRange, customStartDate, customEndDate)
   );
+
+  // Filter trip requests within selected date range
+  const filteredTripRequests = tripRequests.filter((r) =>
+    isDateInRange(r.requestedDate || r.createdAt || "", dateRange, customStartDate, customEndDate)
+  );
+  const reqPending = filteredTripRequests.filter((r) => r.status === "Pending Confirmation").length;
+  const reqConfirmed = filteredTripRequests.filter((r) => r.status === "Confirmed").length;
+  const reqDispatched = filteredTripRequests.filter((r) => r.status === "Dispatched").length;
+  const reqCancelled = filteredTripRequests.filter((r) => r.status === "Cancelled").length;
+  const reqConversionRate =
+    filteredTripRequests.length > 0
+      ? Math.round((reqDispatched / filteredTripRequests.length) * 100)
+      : 0;
 
   // Group Dispatches and Receipts by Date & Hour in configured Application Timezone
   const hourlyDispatches: Record<string, number> = {};
@@ -197,6 +212,26 @@ export const TimePerformanceReport: React.FC<TimePerformanceReportProps> = ({
           </div>
           <div style={{ fontSize: "0.78rem", color: "var(--text-dim)", marginTop: "0.4rem" }}>
             Highest velocity: <strong>{peakDispatchCount}</strong> dispatches in 60 mins
+          </div>
+        </div>
+
+        {/* Trip Requests Intake & Conversion */}
+        <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "1.2rem", boxShadow: "0 4px 12px rgba(0,0,0,0.05)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
+            <span style={{ fontSize: "0.8rem", color: "var(--text-dim)", textTransform: "uppercase", fontWeight: 700 }}>Trip Requests</span>
+            <span style={{ fontSize: "1.2rem" }}>📥</span>
+          </div>
+          <div style={{ fontSize: "1.8rem", fontWeight: 900, color: "#0284c7" }}>
+            {filteredTripRequests.length}{" "}
+            <span style={{ fontSize: "0.85rem", color: "var(--text-dim)", fontWeight: 600 }}>
+              ({reqConversionRate}% dispatched)
+            </span>
+          </div>
+          <div style={{ fontSize: "0.75rem", color: "var(--text-dim)", marginTop: "0.4rem", display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
+            <span>Pending: <strong>{reqPending}</strong></span>
+            <span>Confirmed: <strong>{reqConfirmed}</strong></span>
+            <span>Dispatched: <strong>{reqDispatched}</strong></span>
+            <span>Cancelled: <strong>{reqCancelled}</strong></span>
           </div>
         </div>
       </div>

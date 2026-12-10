@@ -615,8 +615,17 @@ export default function App() {
   }, []);
 
   const handleAddTripRequest = async (req: TripRequest) => {
+    const nowLabel = new Date().toLocaleString("en-PH", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const withHistory: TripRequest = {
+      ...req,
+      statusHistory:
+        req.statusHistory && req.statusHistory.length > 0
+          ? req.statusHistory
+          : [{ timestamp: nowLabel, status: req.status, note: `Logged by ${req.createdBy || "Monitoring"}` }],
+    };
+
     setTripRequests((prev) => {
-      const updated = [req, ...prev];
+      const updated = [withHistory, ...prev];
       localStorage.setItem("neutruck_trip_requests", JSON.stringify(updated));
       return updated;
     });
@@ -636,36 +645,40 @@ export default function App() {
         const sql = isPg
           ? `INSERT INTO neutruck.trip_requests (
               id, client_name, client_phone, trip_type, pickup_location, dropoff_location,
-              requested_date, van_size, container_number, cargo_description, notes,
-              status, cancellation_reason, linked_job_id, created_by
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+              requested_date, van_size, container_number, seal_number, waybill_number, reference_number, cargo_description, notes,
+              status, cancellation_reason, linked_job_id, status_history, created_by
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19)
             ON CONFLICT (id) DO UPDATE SET
               client_name = EXCLUDED.client_name, client_phone = EXCLUDED.client_phone,
               trip_type = EXCLUDED.trip_type, pickup_location = EXCLUDED.pickup_location,
               dropoff_location = EXCLUDED.dropoff_location, requested_date = EXCLUDED.requested_date,
               van_size = EXCLUDED.van_size, container_number = EXCLUDED.container_number,
+              seal_number = EXCLUDED.seal_number, waybill_number = EXCLUDED.waybill_number,
+              reference_number = EXCLUDED.reference_number,
               cargo_description = EXCLUDED.cargo_description, notes = EXCLUDED.notes,
               status = EXCLUDED.status, cancellation_reason = EXCLUDED.cancellation_reason,
-              linked_job_id = EXCLUDED.linked_job_id, updated_at = CURRENT_TIMESTAMP`
+              linked_job_id = EXCLUDED.linked_job_id, status_history = EXCLUDED.status_history, updated_at = CURRENT_TIMESTAMP`
           : `INSERT INTO trip_requests (
               id, client_name, client_phone, trip_type, pickup_location, dropoff_location,
-              requested_date, van_size, container_number, cargo_description, notes,
-              status, cancellation_reason, linked_job_id, created_by
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+              requested_date, van_size, container_number, seal_number, waybill_number, reference_number, cargo_description, notes,
+              status, cancellation_reason, linked_job_id, status_history, created_by
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(id) DO UPDATE SET
               client_name = excluded.client_name, client_phone = excluded.client_phone,
               trip_type = excluded.trip_type, pickup_location = excluded.pickup_location,
               dropoff_location = excluded.dropoff_location, requested_date = excluded.requested_date,
               van_size = excluded.van_size, container_number = excluded.container_number,
+              seal_number = excluded.seal_number, waybill_number = excluded.waybill_number,
+              reference_number = excluded.reference_number,
               cargo_description = excluded.cargo_description, notes = excluded.notes,
               status = excluded.status, cancellation_reason = excluded.cancellation_reason,
-              linked_job_id = excluded.linked_job_id, updated_at = CURRENT_TIMESTAMP`;
+              linked_job_id = excluded.linked_job_id, status_history = excluded.status_history, updated_at = CURRENT_TIMESTAMP`;
         await db.execute(sql, [
-          req.id, req.clientName, req.clientPhone || null, req.tripType,
-          req.pickupLocation, req.dropoffLocation, req.requestedDate,
-          req.vanSize || null, req.containerNumber || null, req.cargoDescription || null,
-          req.notes || null, req.status, req.cancellationReason || null,
-          req.linkedJobId || null, req.createdBy || null,
+          withHistory.id, withHistory.clientName, withHistory.clientPhone || null, withHistory.tripType,
+          withHistory.pickupLocation, withHistory.dropoffLocation, withHistory.requestedDate,
+          withHistory.vanSize || null, withHistory.containerNumber || null, withHistory.sealNumber || null, withHistory.waybillNumber || null, withHistory.referenceNumber || null, withHistory.cargoDescription || null,
+          withHistory.notes || null, withHistory.status, withHistory.cancellationReason || null,
+          withHistory.linkedJobId || null, JSON.stringify(withHistory.statusHistory || []), withHistory.createdBy || null,
         ]);
       } catch (err: any) {
         console.error("[DB ERROR]: Failed to save trip request:", err);
@@ -676,8 +689,29 @@ export default function App() {
 
   const handleUpdateTripRequest = async (updated: TripRequest) => {
     const previous = tripRequests.find((r) => r.id === updated.id);
+    const nowLabel = new Date().toLocaleString("en-PH", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const baseHistory = updated.statusHistory || previous?.statusHistory || [];
+    const nextHistory =
+      previous?.status !== updated.status
+        ? [
+            ...baseHistory,
+            {
+              timestamp: nowLabel,
+              status: updated.status,
+              note:
+                updated.status === "Cancelled" && updated.cancellationReason
+                  ? updated.cancellationReason
+                  : updated.status === "Dispatched" && updated.linkedJobId
+                    ? `Issued dispatch (${updated.linkedJobId})`
+                    : undefined,
+            },
+          ]
+        : baseHistory;
+
+    const finalUpdated: TripRequest = { ...updated, statusHistory: nextHistory };
+
     setTripRequests((prev) => {
-      const next = prev.map((r) => (r.id === updated.id ? updated : r));
+      const next = prev.map((r) => (r.id === finalUpdated.id ? finalUpdated : r));
       localStorage.setItem("neutruck_trip_requests", JSON.stringify(next));
       return next;
     });
@@ -698,21 +732,21 @@ export default function App() {
           ? `UPDATE neutruck.trip_requests SET
               client_name = $1, client_phone = $2, trip_type = $3, pickup_location = $4,
               dropoff_location = $5, requested_date = $6, van_size = $7, container_number = $8,
-              cargo_description = $9, notes = $10, status = $11, cancellation_reason = $12,
-              linked_job_id = $13, updated_at = CURRENT_TIMESTAMP
-            WHERE id = $14`
+              seal_number = $9, waybill_number = $10, reference_number = $11, cargo_description = $12, notes = $13, status = $14, cancellation_reason = $15,
+              linked_job_id = $16, status_history = $17::jsonb, updated_at = CURRENT_TIMESTAMP
+            WHERE id = $18`
           : `UPDATE trip_requests SET
               client_name = ?, client_phone = ?, trip_type = ?, pickup_location = ?,
               dropoff_location = ?, requested_date = ?, van_size = ?, container_number = ?,
-              cargo_description = ?, notes = ?, status = ?, cancellation_reason = ?,
-              linked_job_id = ?, updated_at = CURRENT_TIMESTAMP
+              seal_number = ?, waybill_number = ?, reference_number = ?, cargo_description = ?, notes = ?, status = ?, cancellation_reason = ?,
+              linked_job_id = ?, status_history = ?, updated_at = CURRENT_TIMESTAMP
             WHERE id = ?`;
         await db.execute(sql, [
-          updated.clientName, updated.clientPhone || null, updated.tripType,
-          updated.pickupLocation, updated.dropoffLocation, updated.requestedDate,
-          updated.vanSize || null, updated.containerNumber || null, updated.cargoDescription || null,
-          updated.notes || null, updated.status, updated.cancellationReason || null,
-          updated.linkedJobId || null, updated.id,
+          finalUpdated.clientName, finalUpdated.clientPhone || null, finalUpdated.tripType,
+          finalUpdated.pickupLocation, finalUpdated.dropoffLocation, finalUpdated.requestedDate,
+          finalUpdated.vanSize || null, finalUpdated.containerNumber || null, finalUpdated.sealNumber || null, finalUpdated.waybillNumber || null, finalUpdated.referenceNumber || null, finalUpdated.cargoDescription || null,
+          finalUpdated.notes || null, finalUpdated.status, finalUpdated.cancellationReason || null,
+          finalUpdated.linkedJobId || null, JSON.stringify(finalUpdated.statusHistory || []), finalUpdated.id,
         ]);
       } catch (err: any) {
         console.error("[DB ERROR]: Failed to update trip request:", err);
@@ -721,13 +755,13 @@ export default function App() {
     }
 
     // Auto-send SMS with live tracking link when status transitions to Confirmed or Cancelled
-    if (previous?.status !== updated.status && (updated.status === "Confirmed" || updated.status === "Cancelled")) {
-      const trackUrl = `${window.location.origin}${window.location.pathname}?mode=track&req=${encodeURIComponent(updated.id)}`;
+    if (previous?.status !== finalUpdated.status && (finalUpdated.status === "Confirmed" || finalUpdated.status === "Cancelled")) {
+      const trackUrl = `${window.location.origin}${window.location.pathname}?mode=track&req=${encodeURIComponent(finalUpdated.id)}`;
       const msg =
-        updated.status === "Confirmed"
-          ? `Trip Request CONFIRMED for ${updated.clientName} (${updated.tripType}: ${updated.pickupLocation} to ${updated.dropoffLocation}). Track live: ${trackUrl}`
-          : `Trip Request CANCELLED for ${updated.clientName} (${updated.pickupLocation} to ${updated.dropoffLocation})${updated.cancellationReason ? ` - Reason: ${updated.cancellationReason}` : ""}. Details: ${trackUrl}`;
-      triggerSMSBroadcast(updated.clientName, updated.clientPhone, updated.id, msg);
+        finalUpdated.status === "Confirmed"
+          ? `Trip Request CONFIRMED for ${finalUpdated.clientName} (${finalUpdated.tripType}: ${finalUpdated.pickupLocation} to ${finalUpdated.dropoffLocation}). Track live: ${trackUrl}`
+          : `Trip Request CANCELLED for ${finalUpdated.clientName} (${finalUpdated.pickupLocation} to ${finalUpdated.dropoffLocation})${finalUpdated.cancellationReason ? ` - Reason: ${finalUpdated.cancellationReason}` : ""}. Details: ${trackUrl}`;
+      triggerSMSBroadcast(finalUpdated.clientName, finalUpdated.clientPhone, finalUpdated.id, msg);
     }
   };
 
@@ -1650,6 +1684,10 @@ export default function App() {
                 created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
               )`).catch(() => {});
+              await database.execute("ALTER TABLE neutruck.trip_requests ADD COLUMN IF NOT EXISTS status_history JSONB").catch(() => {});
+              await database.execute("ALTER TABLE neutruck.trip_requests ADD COLUMN IF NOT EXISTS waybill_number VARCHAR(64)").catch(() => {});
+              await database.execute("ALTER TABLE neutruck.trip_requests ADD COLUMN IF NOT EXISTS seal_number VARCHAR(128)").catch(() => {});
+              await database.execute("ALTER TABLE neutruck.trip_requests ADD COLUMN IF NOT EXISTS reference_number VARCHAR(128)").catch(() => {});
               await database.execute(`INSERT INTO neutruck.permissions (id, module_name, action_name) VALUES ('trip_requests', 'trip_requests', 'Access Trip Requests Queue (Monitoring)') ON CONFLICT (id) DO UPDATE SET module_name = 'trip_requests', action_name = EXCLUDED.action_name`).catch(() => {});
               await database.execute(`INSERT INTO neutruck.roles (id, name, description) VALUES (5, 'Monitoring', 'Log, Confirm, Cancel & Monitor Trip Requests') ON CONFLICT (id) DO NOTHING`).catch(() => {});
               await database.execute(`SELECT setval(pg_get_serial_sequence('neutruck.roles', 'id'), COALESCE((SELECT MAX(id) FROM neutruck.roles), 1), true)`).catch(() => {});
@@ -2017,11 +2055,15 @@ export default function App() {
                 requestedDate: r.requested_date,
                 vanSize: r.van_size || undefined,
                 containerNumber: r.container_number || undefined,
+                sealNumber: r.seal_number || undefined,
+                waybillNumber: r.waybill_number || undefined,
+                referenceNumber: r.reference_number || undefined,
                 cargoDescription: r.cargo_description || undefined,
                 notes: r.notes || undefined,
                 status: (r.status || "Pending Confirmation") as any,
                 cancellationReason: r.cancellation_reason || undefined,
                 linkedJobId: r.linked_job_id || undefined,
+                statusHistory: typeof r.status_history === "string" ? JSON.parse(r.status_history) : (r.status_history || []),
                 createdBy: r.created_by || undefined,
                 createdAt: r.created_at || undefined,
                 updatedAt: r.updated_at || undefined,
@@ -2420,6 +2462,27 @@ export default function App() {
         return updatedJob;
       })
     );
+
+    if (db) {
+      const linkedReq = tripRequests.find((r) => r.linkedJobId === id);
+      if (linkedReq) {
+        const ts = new Date().toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" });
+        const label = status === "Delivered" ? "Completed" : status;
+        const nextHistory = [
+          ...(linkedReq.statusHistory || []),
+          { timestamp: ts, status: `Dispatch: ${label}`, note: `Truck ${targetJob.truckPlate}` },
+        ];
+        setTripRequests((prev) => {
+          const next = prev.map((r) => (r.id === linkedReq.id ? { ...r, statusHistory: nextHistory } : r));
+          localStorage.setItem("neutruck_trip_requests", JSON.stringify(next));
+          return next;
+        });
+        db.execute(
+          "UPDATE neutruck.trip_requests SET status_history = $1::jsonb, updated_at = CURRENT_TIMESTAMP WHERE id = $2",
+          [JSON.stringify(nextHistory), linkedReq.id]
+        ).catch(console.error);
+      }
+    }
   };
 
   const handleUpdateJobLocation = async (id: string, currentLocation: string) => {
@@ -2439,6 +2502,24 @@ export default function App() {
         "UPDATE neutruck.dispatch_jobs SET current_location = $1, last_location_update = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3",
         [currentLocation, timestamp, id]
       ).catch(console.error);
+
+      // Also append GPS checkpoint to any linked trip_request's status_history timeline
+      const linkedReq = tripRequests.find((r) => r.linkedJobId === id);
+      if (linkedReq) {
+        const nextHistory = [
+          ...(linkedReq.statusHistory || []),
+          { timestamp, status: "Location Update", note: currentLocation },
+        ];
+        setTripRequests((prev) => {
+          const next = prev.map((r) => (r.id === linkedReq.id ? { ...r, statusHistory: nextHistory } : r));
+          localStorage.setItem("neutruck_trip_requests", JSON.stringify(next));
+          return next;
+        });
+        db.execute(
+          "UPDATE neutruck.trip_requests SET status_history = $1::jsonb, updated_at = CURRENT_TIMESTAMP WHERE id = $2",
+          [JSON.stringify(nextHistory), linkedReq.id]
+        ).catch(console.error);
+      }
     }
   };
 
@@ -3335,6 +3416,7 @@ function AppContent({
                 onDeleteRequest={handleDeleteTripRequest}
                 onAddJob={handleAddJob}
                 onUpdateJob={handleUpdateJob}
+                onUpdateJobLocation={handleUpdateJobLocation}
                 onReloadData={handleSyncData}
                 onOpenClientsPage={() => setActiveTab("clients")}
                 onOpenRoroPage={() => setActiveTab("roro")}
@@ -3513,6 +3595,7 @@ function AppContent({
             {["reports", "report-daily-trip", "report-wingvan-trip", "report-billing-statement", "report-overdue-statement", "report-container", "report-financial", "report-utilization", "report-collectibles", "report-roro", "report-maintenance", "report-performance", "report-fuel-expense", "report-birada-payroll", "report-overall-expenses"].includes(activeTab) && (
               <ReportsPage
                 jobs={jobs}
+                tripRequests={tripRequests}
                 vehicles={vehicles}
                 drivers={drivers}
                 helpers={helpers}

@@ -465,6 +465,12 @@ export interface BackupValidationResult {
 
 export type TripRequestStatus = "Pending Confirmation" | "Confirmed" | "Dispatched" | "Cancelled";
 
+export interface TripRequestHistoryEntry {
+  timestamp: string;
+  status: string;
+  note?: string;
+}
+
 export interface TripRequest {
   id: string;
   clientName: string;
@@ -475,11 +481,15 @@ export interface TripRequest {
   requestedDate: string; // e.g. "2026-12-10 14:00"
   vanSize?: string;
   containerNumber?: string;
+  sealNumber?: string;
+  waybillNumber?: string;
+  referenceNumber?: string;
   cargoDescription?: string;
   notes?: string;
   status: TripRequestStatus;
   cancellationReason?: string;
   linkedJobId?: string;
+  statusHistory?: TripRequestHistoryEntry[];
   createdBy?: string;
   createdAt?: string;
   updatedAt?: string;

@@ -202,6 +202,9 @@ export default function PublicTripRequestPage() {
   const [requestedDate, setRequestedDate] = useState(() => getAppNowString());
   const [vanSize, setVanSize] = useState("");
   const [containerNumber, setContainerNumber] = useState("");
+  const [sealNumber, setSealNumber] = useState("");
+  const [waybillNumber, setWaybillNumber] = useState("");
+  const [referenceNumber, setReferenceNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [submittedBy, setSubmittedBy] = useState("");
 
@@ -386,14 +389,14 @@ export default function PublicTripRequestPage() {
         const sql = isPg
           ? `INSERT INTO neutruck.trip_requests (
               id, client_name, client_phone, trip_type, pickup_location, dropoff_location,
-              requested_date, van_size, container_number, cargo_description, notes,
+              requested_date, van_size, container_number, seal_number, waybill_number, reference_number, cargo_description, notes,
               status, cancellation_reason, linked_job_id, created_by
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`
           : `INSERT INTO trip_requests (
               id, client_name, client_phone, trip_type, pickup_location, dropoff_location,
-              requested_date, van_size, container_number, cargo_description, notes,
+              requested_date, van_size, container_number, seal_number, waybill_number, reference_number, cargo_description, notes,
               status, cancellation_reason, linked_job_id, created_by
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`;
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`;
 
         await db.execute(sql, [
           id,
@@ -405,6 +408,9 @@ export default function PublicTripRequestPage() {
           requestedDate || getAppNowString(),
           vanSize.trim() || null,
           containerNumber.trim().toUpperCase() || null,
+          sealNumber.trim().toUpperCase() || null,
+          waybillNumber.trim() || null,
+          referenceNumber.trim() || null,
           null,
           notes.trim() || null,
           "Pending Confirmation",
@@ -439,6 +445,9 @@ export default function PublicTripRequestPage() {
     setRequestedDate(getAppNowString());
     setVanSize("");
     setContainerNumber("");
+    setSealNumber("");
+    setWaybillNumber("");
+    setReferenceNumber("");
     setNotes("");
     setError(null);
     setSubmittedSummary(null);
@@ -701,6 +710,44 @@ export default function PublicTripRequestPage() {
                   style={{ width: "100%", minHeight: "38px", fontSize: "0.86rem", padding: "0.35rem 0.6rem", boxSizing: "border-box" }}
                 />
               </div>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0.6rem" }}>
+              <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
+                <label className="form-label" style={{ fontSize: "0.76rem", marginBottom: "0.2rem" }}>Seal Number</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Optional"
+                  value={sealNumber}
+                  onChange={(e) => setSealNumber(e.target.value)}
+                  style={{ width: "100%", minHeight: "38px", fontSize: "0.86rem", padding: "0.35rem 0.6rem", boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
+                <label className="form-label" style={{ fontSize: "0.76rem", marginBottom: "0.2rem" }}>Waybill Number</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. WB-12345"
+                  value={waybillNumber}
+                  onChange={(e) => setWaybillNumber(e.target.value)}
+                  style={{ width: "100%", minHeight: "38px", fontSize: "0.86rem", padding: "0.35rem 0.6rem", boxSizing: "border-box" }}
+                />
+              </div>
+            </div>
+
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label" style={{ fontSize: "0.76rem", marginBottom: "0.2rem" }}>Reference Number (Optional)</label>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="e.g. PO# / DR# / Booking Ref"
+                value={referenceNumber}
+                onChange={(e) => setReferenceNumber(e.target.value)}
+                style={{ width: "100%", minHeight: "38px", fontSize: "0.86rem", padding: "0.35rem 0.6rem", boxSizing: "border-box" }}
+              />
             </div>
 
             <div className="form-group" style={{ margin: 0 }}>

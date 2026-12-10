@@ -1,4 +1,4 @@
-import { DispatchJob, TruckVehicle, DriverProfile, HelperProfile, WaybillReceipt, MaintenanceLog, ClientShipper, FuelTopupLog, UnitInspectionLog } from "../types";
+import { DispatchJob, TruckVehicle, DriverProfile, HelperProfile, WaybillReceipt, MaintenanceLog, ClientShipper, FuelTopupLog, UnitInspectionLog, TripRequest } from "../types";
 import { DailyTripReport } from "./reports/DailyTripReport";
 import { WingvanTripReport } from "./reports/WingvanTripReport";
 import { BillingStatementReport } from "./reports/BillingStatementReport";
@@ -18,6 +18,7 @@ export type ReportType = "daily-trip" | "wingvan-trip" | "billing-statement" | "
 
 interface ReportsPageProps {
   jobs: DispatchJob[];
+  tripRequests?: TripRequest[];
   vehicles: TruckVehicle[];
   drivers?: DriverProfile[];
   helpers?: HelperProfile[];
@@ -43,6 +44,7 @@ interface ReportsPageProps {
 
 export default function ReportsPage({
   jobs,
+  tripRequests = [],
   vehicles,
   drivers = [],
   helpers = [],
@@ -140,7 +142,7 @@ export default function ReportsPage({
       {activeReport === "maintenance" && <MaintenanceReport maintenanceLogs={maintenanceLogs} />}
 
       {activeReport === "performance" && (
-        <TimePerformanceReport jobs={validJobs} receipts={receipts} companyName={companyName} companyLogo={companyLogo} />
+        <TimePerformanceReport jobs={validJobs} receipts={receipts} tripRequests={tripRequests} companyName={companyName} companyLogo={companyLogo} />
       )}
 
       {activeReport === "fuel-expense" && (

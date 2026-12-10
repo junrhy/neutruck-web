@@ -32,13 +32,14 @@ interface TripRequestsPageProps {
   onDeleteRequest: (id: string) => Promise<void>;
   onAddJob: (job: DispatchJob) => Promise<void>;
   onUpdateJob?: (job: DispatchJob) => Promise<void>;
+  onUpdateJobLocation?: (id: string, currentLocation: string) => Promise<void>;
   onReloadData?: () => void;
   onOpenClientsPage?: () => void;
   onOpenRoroPage?: () => void;
   onOpenDestinationsPage?: () => void;
 }
 
-const STATUS_BADGE: Record<TripRequestStatus, { bg: string; color: string; border: string; icon: string }> = {
+const STATUS_BADGE: Record<TripRequestStatus | "Completed", { bg: string; color: string; border: string; icon: string }> = {
   "Pending Confirmation": {
     bg: "rgba(245, 158, 11, 0.14)",
     color: "#d97706",
@@ -56,6 +57,12 @@ const STATUS_BADGE: Record<TripRequestStatus, { bg: string; color: string; borde
     color: "#0284c7",
     border: "rgba(2, 132, 199, 0.35)",
     icon: "🚛",
+  },
+  Completed: {
+    bg: "rgba(16, 185, 129, 0.18)",
+    color: "#047857",
+    border: "rgba(16, 185, 129, 0.45)",
+    icon: "🏁",
   },
   Cancelled: {
     bg: "rgba(239, 68, 68, 0.14)",
@@ -238,6 +245,7 @@ export default function TripRequestsPage({
   onDeleteRequest,
   onAddJob,
   onUpdateJob,
+  onUpdateJobLocation,
   onReloadData,
   onOpenClientsPage,
   onOpenRoroPage,
@@ -248,7 +256,10 @@ export default function TripRequestsPage({
     !user || user.username === "admin" || user.permissions?.includes("*") || hasPermission("dispatch");
   const { showConfirm } = useDialog();
 
-  const [statusTab, setStatusTab] = useState<TripRequestStatus | "All">("Pending Confirmation");
+  const [statusTab, setStatusTab] = useState<TripRequestStatus | "Completed" | "All">("Pending Confirmation");
+  const [dateRange, setDateRange] = useState<string>("6m");
+  const [customStartDate, setCustomStartDate] = useState<string>("");
+  const [customEndDate, setCustomEndDate] = useState<string>("");
   const [search, setSearch] = useState("");
   const [isReloading, setIsReloading] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -271,6 +282,9 @@ export default function TripRequestsPage({
   const [requestedDate, setRequestedDate] = useState(() => getAppNowString());
   const [vanSize, setVanSize] = useState("");
   const [containerNumber, setContainerNumber] = useState("");
+  const [sealNumber, setSealNumber] = useState("");
+  const [waybillNumber, setWaybillNumber] = useState("");
+  const [referenceNumber, setReferenceNumber] = useState("");
   const [cargoDescription, setCargoDescription] = useState("");
   const [notes, setNotes] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -278,6 +292,10 @@ export default function TripRequestsPage({
   // Quick inline container # edit state
   const [editingContainerId, setEditingContainerId] = useState<string | null>(null);
   const [inlineContainerValue, setInlineContainerValue] = useState("");
+
+  // Quick inline GPS location update state (for Dispatched requests)
+  const [editingLocationJobId, setEditingLocationJobId] = useState<string | null>(null);
+  const [inlineLocationValue, setInlineLocationValue] = useState("");
 
   // Cancel reason modal state
   const [cancellingRequest, setCancellingRequest] = useState<TripRequest | null>(null);
@@ -296,6 +314,9 @@ export default function TripRequestsPage({
     setRequestedDate(getAppNowString());
     setVanSize("");
     setContainerNumber("");
+    setSealNumber("");
+    setWaybillNumber("");
+    setReferenceNumber("");
     setCargoDescription("");
     setNotes("");
     setFormError(null);
@@ -312,6 +333,9 @@ export default function TripRequestsPage({
     setRequestedDate(req.requestedDate || getAppNowString());
     setVanSize(req.vanSize || "");
     setContainerNumber(req.containerNumber || "");
+    setSealNumber(req.sealNumber || "");
+    setWaybillNumber(req.waybillNumber || "");
+    setReferenceNumber(req.referenceNumber || "");
     setCargoDescription(req.cargoDescription || "");
     setNotes(req.notes || "");
     setFormError(null);
@@ -360,6 +384,9 @@ export default function TripRequestsPage({
       requestedDate: requestedDate || getAppNowString(),
       vanSize: vanSize.trim() || undefined,
       containerNumber: containerNumber.trim().toUpperCase() || undefined,
+      sealNumber: sealNumber.trim().toUpperCase() || undefined,
+      waybillNumber: waybillNumber.trim() || undefined,
+      referenceNumber: referenceNumber.trim() || undefined,
       cargoDescription: cargoDescription.trim() || undefined,
       notes: notes.trim() || undefined,
       status: editingRequest?.status || "Pending Confirmation",
@@ -405,8 +432,62 @@ export default function TripRequestsPage({
     setTimeout(() => setIsReloading(false), 700);
   };
 
-  const filteredRequests = requests.filter((r) => {
-    if (statusTab !== "All" && r.status !== statusTab) return false;
+  const isRequestInDateRange = (dateStr?: string) => {
+    if (dateRange === "all" || !dateStr) return true;
+    const clean = dateStr.includes(" ") && !dateStr.includes("T") ? dateStr.replace(" ", "T") : dateStr;
+    const d = new Date(clean);
+    if (isNaN(d.getTime())) return true;
+
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    if (dateRange === "today") {
+      return d >= startOfToday;
+    }
+    if (dateRange === "7d") {
+      const cutoff = new Date(startOfToday);
+      cutoff.setDate(cutoff.getDate() - 7);
+      return d >= cutoff;
+    }
+    if (dateRange === "30d") {
+      const cutoff = new Date(startOfToday);
+      cutoff.setDate(cutoff.getDate() - 30);
+      return d >= cutoff;
+    }
+    if (dateRange === "6m") {
+      const cutoff = new Date(startOfToday);
+      cutoff.setMonth(cutoff.getMonth() - 6);
+      return d >= cutoff;
+    }
+    if (dateRange === "year") {
+      return d.getFullYear() === now.getFullYear();
+    }
+    if (dateRange === "custom") {
+      if (customStartDate) {
+        const s = new Date(`${customStartDate}T00:00:00`);
+        if (d < s) return false;
+      }
+      if (customEndDate) {
+        const e = new Date(`${customEndDate}T23:59:59`);
+        if (d > e) return false;
+      }
+      return true;
+    }
+    return true;
+  };
+
+  const dateFilteredRequests = requests.filter((r) => isRequestInDateRange(r.requestedDate || r.createdAt));
+
+  const getEffectiveStatus = (r: TripRequest): TripRequestStatus | "Completed" => {
+    if (r.status === "Dispatched" && r.linkedJobId) {
+      const job = jobs.find((j) => j.id === r.linkedJobId);
+      if (job?.deliveryStatus === "Delivered") return "Completed";
+    }
+    return r.status;
+  };
+
+  const filteredRequests = dateFilteredRequests.filter((r) => {
+    if (statusTab !== "All" && getEffectiveStatus(r) !== statusTab) return false;
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return (
@@ -415,13 +496,17 @@ export default function TripRequestsPage({
       r.pickupLocation.toLowerCase().includes(q) ||
       r.dropoffLocation.toLowerCase().includes(q) ||
       (r.containerNumber && r.containerNumber.toLowerCase().includes(q)) ||
+      (r.sealNumber && r.sealNumber.toLowerCase().includes(q)) ||
+      (r.waybillNumber && r.waybillNumber.toLowerCase().includes(q)) ||
+      (r.referenceNumber && r.referenceNumber.toLowerCase().includes(q)) ||
       (r.vanSize && r.vanSize.toLowerCase().includes(q)) ||
       (r.notes && r.notes.toLowerCase().includes(q)) ||
       r.tripType.toLowerCase().includes(q)
     );
   });
 
-  const countByStatus = (st: TripRequestStatus) => requests.filter((r) => r.status === st).length;
+  const countByStatus = (st: TripRequestStatus | "Completed") =>
+    dateFilteredRequests.filter((r) => getEffectiveStatus(r) === st).length;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem", paddingBottom: "2rem" }}>
@@ -488,9 +573,9 @@ export default function TripRequestsPage({
           WebkitOverflowScrolling: "touch",
         }}
       >
-        {(["Pending Confirmation", "Confirmed", "Dispatched", "Cancelled", "All"] as const).map((tab) => {
+        {(["Pending Confirmation", "Confirmed", "Dispatched", "Completed", "Cancelled", "All"] as const).map((tab) => {
           const isActive = statusTab === tab;
-          const count = tab === "All" ? requests.length : countByStatus(tab);
+          const count = tab === "All" ? dateFilteredRequests.length : countByStatus(tab);
           const badgeMeta = tab === "All" ? null : STATUS_BADGE[tab];
           return (
             <button
@@ -532,16 +617,52 @@ export default function TripRequestsPage({
         })}
       </div>
 
-      {/* Search Bar */}
-      <div>
+      {/* Search & Date Filter Bar */}
+      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
         <input
           type="text"
           className="form-input"
-          placeholder="🔍 Search by shipper, pickup, dropoff, container #, van size, or notes..."
+          placeholder="🔍 Search by shipper, pickup, dropoff, container #, waybill #, ref #..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{ width: "100%", minHeight: "42px", fontSize: "0.9rem" }}
+          style={{ flex: 1, minWidth: "220px", minHeight: "42px", fontSize: "0.9rem" }}
         />
+
+        <select
+          className="form-select"
+          value={dateRange}
+          onChange={(e) => setDateRange(e.target.value)}
+          style={{ minHeight: "42px", minWidth: "160px", fontWeight: 700, fontSize: "0.84rem" }}
+          aria-label="Filter by date range"
+        >
+          <option value="today">📅 Today</option>
+          <option value="7d">📅 Last 7 Days</option>
+          <option value="30d">📅 Last 30 Days</option>
+          <option value="6m">📅 Last 6 Months</option>
+          <option value="year">📅 This Year</option>
+          <option value="all">🌐 All Time</option>
+          <option value="custom">🗓️ Custom Range</option>
+        </select>
+
+        {dateRange === "custom" && (
+          <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
+            <input
+              type="date"
+              className="form-input"
+              value={customStartDate}
+              onChange={(e) => setCustomStartDate(e.target.value)}
+              style={{ minHeight: "42px", fontSize: "0.84rem" }}
+            />
+            <span style={{ color: "var(--text-dim)", fontSize: "0.8rem" }}>to</span>
+            <input
+              type="date"
+              className="form-input"
+              value={customEndDate}
+              onChange={(e) => setCustomEndDate(e.target.value)}
+              style={{ minHeight: "42px", fontSize: "0.84rem" }}
+            />
+          </div>
+        )}
       </div>
 
       {/* Request Cards Grid */}
@@ -569,7 +690,8 @@ export default function TripRequestsPage({
           }}
         >
           {filteredRequests.map((req) => {
-            const st = STATUS_BADGE[req.status];
+            const effectiveStatus = getEffectiveStatus(req);
+            const st = STATUS_BADGE[effectiveStatus];
             const linkedJob = req.linkedJobId ? jobs.find((j) => j.id === req.linkedJobId) : undefined;
             const isEditingContainer = editingContainerId === req.id;
 
@@ -601,7 +723,7 @@ export default function TripRequestsPage({
                         fontWeight: 800,
                       }}
                     >
-                      {st.icon} {req.status}
+                      {st.icon} {effectiveStatus}
                     </span>
                     <span
                       style={{
@@ -682,23 +804,23 @@ export default function TripRequestsPage({
                   </div>
                 </div>
 
-                {/* Container # & Van Size */}
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", fontSize: "0.8rem" }}>
+                {/* Van Size, Waybill, Seal, Ref & Container # */}
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem", fontSize: "0.8rem", color: "var(--text-main)" }}>
                   {req.vanSize && (
-                    <span
-                      style={{
-                        background: "rgba(148, 163, 184, 0.14)",
-                        padding: "0.2rem 0.55rem",
-                        borderRadius: "6px",
-                        fontWeight: 700,
-                      }}
-                    >
-                      🚚 {req.vanSize}
-                    </span>
+                    <div><span style={{ color: "var(--text-dim)" }}>Van Size:</span> <strong>{req.vanSize}</strong></div>
+                  )}
+                  {req.waybillNumber && (
+                    <div><span style={{ color: "var(--text-dim)" }}>Waybill #:</span> <strong>{req.waybillNumber}</strong></div>
+                  )}
+                  {req.sealNumber && (
+                    <div><span style={{ color: "var(--text-dim)" }}>Seal #:</span> <strong>{req.sealNumber}</strong></div>
+                  )}
+                  {req.referenceNumber && (
+                    <div><span style={{ color: "var(--text-dim)" }}>Ref #:</span> <strong>{req.referenceNumber}</strong></div>
                   )}
 
                   {isEditingContainer ? (
-                    <div style={{ display: "flex", gap: "0.35rem", flex: 1, minWidth: "200px" }}>
+                    <div style={{ display: "flex", gap: "0.35rem", marginTop: "0.15rem" }}>
                       <input
                         type="text"
                         className="form-input"
@@ -724,25 +846,18 @@ export default function TripRequestsPage({
                       </button>
                     </div>
                   ) : req.containerNumber ? (
-                    <span
+                    <div
                       onClick={() => {
                         if (req.status !== "Dispatched") {
                           setEditingContainerId(req.id);
                           setInlineContainerValue(req.containerNumber || "");
                         }
                       }}
-                      style={{
-                        background: "rgba(14, 165, 233, 0.12)",
-                        color: "var(--primary)",
-                        padding: "0.2rem 0.55rem",
-                        borderRadius: "6px",
-                        fontWeight: 800,
-                        cursor: req.status !== "Dispatched" ? "pointer" : "default",
-                      }}
+                      style={{ cursor: req.status !== "Dispatched" ? "pointer" : "default" }}
                       title={req.status !== "Dispatched" ? "Tap to update Container #" : undefined}
                     >
-                      📦 {req.containerNumber}
-                    </span>
+                      <span style={{ color: "var(--text-dim)" }}>Container #:</span> <strong>{req.containerNumber}</strong>
+                    </div>
                   ) : (
                     req.status !== "Dispatched" &&
                     req.status !== "Cancelled" && (
@@ -753,6 +868,8 @@ export default function TripRequestsPage({
                           setInlineContainerValue("");
                         }}
                         style={{
+                          alignSelf: "flex-start",
+                          marginTop: "0.15rem",
                           background: "transparent",
                           border: "1px dashed var(--border)",
                           color: "var(--text-dim)",
@@ -763,7 +880,7 @@ export default function TripRequestsPage({
                           cursor: "pointer",
                         }}
                       >
-                        📦 + Add Container #
+                        + Add Container #
                       </button>
                     )
                   )}
@@ -790,18 +907,77 @@ export default function TripRequestsPage({
                   </div>
                 )}
 
-                  {req.status === "Dispatched" && (
+                {req.status === "Dispatched" && (
                   <div
                     style={{
                       fontSize: "0.78rem",
                       color: "#0284c7",
                       background: "rgba(2, 132, 199, 0.08)",
-                      padding: "0.4rem 0.6rem",
+                      padding: "0.45rem 0.6rem",
                       borderRadius: "6px",
-                      fontWeight: 700,
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "0.35rem",
                     }}
                   >
-                    🚛 Issued Dispatch: {linkedJob ? `${linkedJob.waybillNumber || linkedJob.id} (${linkedJob.truckPlate})` : req.linkedJobId || "Linked"}
+                    <div style={{ fontWeight: 700 }}>
+                      🚛 Issued Dispatch: {linkedJob ? `${linkedJob.waybillNumber || linkedJob.id} (${linkedJob.truckPlate})` : req.linkedJobId || "Linked"}
+                    </div>
+
+                    {linkedJob && (
+                      editingLocationJobId === linkedJob.id ? (
+                        <div style={{ display: "flex", gap: "0.35rem" }}>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="e.g. Passing Mandaue / At Pier 4"
+                            value={inlineLocationValue}
+                            onChange={(e) => setInlineLocationValue(e.target.value)}
+                            style={{ flex: 1, padding: "0.3rem 0.5rem", fontSize: "0.8rem" }}
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={async () => {
+                              if (onUpdateJobLocation && inlineLocationValue.trim()) {
+                                await onUpdateJobLocation(linkedJob.id, inlineLocationValue.trim());
+                              }
+                              setEditingLocationJobId(null);
+                              setInlineLocationValue("");
+                            }}
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => setEditingLocationJobId(null)}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                          <span style={{ color: "var(--text-main)", fontSize: "0.76rem" }}>
+                            📍 <strong>Location:</strong> {linkedJob.currentLocation || "Not updated yet"}
+                          </span>
+                          {onUpdateJobLocation && (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => {
+                                setEditingLocationJobId(linkedJob.id);
+                                setInlineLocationValue(linkedJob.currentLocation || "");
+                              }}
+                              style={{ fontSize: "0.72rem", padding: "0.2rem 0.5rem" }}
+                            >
+                              📍 Update Location
+                            </button>
+                          )}
+                        </div>
+                      )
+                    )}
                   </div>
                 )}
 
@@ -1121,6 +1297,44 @@ export default function TripRequestsPage({
                 </div>
               </div>
 
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "0.75rem" }}>
+                <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
+                  <label className="form-label">Seal Number (Optional)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. SEAL-12345"
+                    value={sealNumber}
+                    onChange={(e) => setSealNumber(e.target.value)}
+                    style={{ width: "100%", minHeight: "42px", boxSizing: "border-box" }}
+                  />
+                </div>
+
+                <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
+                  <label className="form-label">Waybill Number (Optional)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. WB-12345 (Can add later)"
+                    value={waybillNumber}
+                    onChange={(e) => setWaybillNumber(e.target.value)}
+                    style={{ width: "100%", minHeight: "42px", boxSizing: "border-box" }}
+                  />
+                </div>
+              </div>
+
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label">Reference Number (Optional)</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. PO# / DR# / Booking Ref"
+                  value={referenceNumber}
+                  onChange={(e) => setReferenceNumber(e.target.value)}
+                  style={{ width: "100%", minHeight: "42px", boxSizing: "border-box" }}
+                />
+              </div>
+
               <div className="form-group" style={{ margin: 0 }}>
                 <label className="form-label">Notes / Instructions (Optional)</label>
                 <textarea
@@ -1219,6 +1433,9 @@ export default function TripRequestsPage({
             dropoffLocation: dispatchingRequest.dropoffLocation,
             vanSize: dispatchingRequest.vanSize,
             containerNumber: dispatchingRequest.containerNumber,
+            sealNumber: dispatchingRequest.sealNumber,
+            waybillNumber: dispatchingRequest.waybillNumber,
+            referenceNumber: dispatchingRequest.referenceNumber,
             cargoDescription: dispatchingRequest.cargoDescription || "General Cargo",
           }}
           jobs={jobs}
@@ -1233,14 +1450,7 @@ export default function TripRequestsPage({
           onOpenClientsPage={onOpenClientsPage}
           onOpenRoroPage={onOpenRoroPage}
           onOpenDestinationsPage={onOpenDestinationsPage}
-          onSaveDraft={async (draftJob) => {
-            const exists = jobs.some((j) => j.id === draftJob.id);
-            if (exists && onUpdateJob) {
-              await onUpdateJob(draftJob);
-            } else {
-              await onAddJob(draftJob);
-            }
-          }}
+          hideSaveDraft
           onSubmit={async (newJob) => {
             const exists = jobs.some((j) => j.id === newJob.id);
             if (exists && onUpdateJob) {
