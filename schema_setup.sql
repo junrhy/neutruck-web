@@ -460,4 +460,25 @@ CREATE TABLE IF NOT EXISTS neutruck.backup_history (
     details JSONB
 );
 
+-- Pre-Dispatch Trip Requests (Monitoring Team -> Encoder -> Dispatch)
+CREATE TABLE IF NOT EXISTS neutruck.trip_requests (
+    id VARCHAR(64) PRIMARY KEY,
+    client_name VARCHAR(255) NOT NULL,
+    client_phone VARCHAR(64),
+    trip_type VARCHAR(64) NOT NULL DEFAULT 'Delivery',
+    pickup_location TEXT NOT NULL,
+    dropoff_location TEXT NOT NULL,
+    requested_date VARCHAR(64) NOT NULL,
+    van_size VARCHAR(64),
+    container_number VARCHAR(128),
+    cargo_description TEXT,
+    notes TEXT,
+    status VARCHAR(64) NOT NULL DEFAULT 'Pending Confirmation',
+    cancellation_reason TEXT,
+    linked_job_id VARCHAR(64),
+    created_by VARCHAR(128),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 

@@ -463,6 +463,28 @@ export interface BackupValidationResult {
   tables: BackupTableValidationSummary[];
 }
 
+export type TripRequestStatus = "Pending Confirmation" | "Confirmed" | "Dispatched" | "Cancelled";
+
+export interface TripRequest {
+  id: string;
+  clientName: string;
+  clientPhone?: string;
+  tripType: TripType;
+  pickupLocation: string;
+  dropoffLocation: string;
+  requestedDate: string; // e.g. "2026-12-10 14:00"
+  vanSize?: string;
+  containerNumber?: string;
+  cargoDescription?: string;
+  notes?: string;
+  status: TripRequestStatus;
+  cancellationReason?: string;
+  linkedJobId?: string;
+  createdBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface BackupImportResult {
   success: boolean;
   message: string;

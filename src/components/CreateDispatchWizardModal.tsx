@@ -68,7 +68,7 @@ export default function CreateDispatchWizardModal({
     "Withdrawal" | "Delivery" | "Pull Out" | "Returned" | "Withdrawal-Delivery" | "Pull Out-Returned"
   >(seed?.tripType || "Delivery");
   const [pickupLocation, setPickupLocation] = useState(seed?.pickupLocation || "");
-  const [dropoffLocation, setDropoffLocation] = useState(initialJob?.dropoffLocation || "");
+  const [dropoffLocation, setDropoffLocation] = useState(seed?.dropoffLocation || "");
   const [dropoffStops, setDropoffStops] = useState<DropoffStop[]>(initialJob?.dropoffStops || []);
   const [cargoDescription, setCargoDescription] = useState(seed?.cargoDescription || "General Cargo");
   const [weightTons, setWeightTons] = useState<number | string>(initialJob?.weightTons ?? "");

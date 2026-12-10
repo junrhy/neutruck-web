@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
 import Database from "@tauri-apps/plugin-sql";
-import { DispatchJob, TruckVehicle, WaybillReceipt, MaintenanceLog, FuelTopupLog, UnitInspectionLog, SMSLog, SMSRecipientTarget, ClientShipper, RoroPort, RoroRoute, PickupOrigin, DropoffDestination, DriverProfile, HelperProfile } from "./types";
+import { DispatchJob, TruckVehicle, WaybillReceipt, MaintenanceLog, FuelTopupLog, UnitInspectionLog, SMSLog, SMSRecipientTarget, ClientShipper, RoroPort, RoroRoute, PickupOrigin, DropoffDestination, DriverProfile, HelperProfile, TripRequest } from "./types";
 import Header, { Tab } from "./components/Header";
+import TripRequestsPage from "./components/TripRequestsPage";
+import PublicTripRequestPage from "./components/PublicTripRequestPage";
 import DispatchBoardPage from "./components/DispatchBoardPage";
 import FleetVehiclesPage from "./components/FleetVehiclesPage";
 import FuelManagementPage from "./components/FuelManagementPage";
@@ -56,9 +58,22 @@ export default function App() {
     return <TvKioskPage />;
   }
 
+  const isTripRequestMode = new URLSearchParams(window.location.search).get("mode") === "trip-request";
+  if (isTripRequestMode) {
+    return <PublicTripRequestPage />;
+  }
+
   const { showAlert, showConfirm } = useDialog();
   const [db, setDb] = useState<Database | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("dispatch");
+  const [tripRequests, setTripRequests] = useState<TripRequest[]>(() => {
+    try {
+      const saved = localStorage.getItem("neutruck_trip_requests");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [isLicenseValid, setIsLicenseValid] = useState<boolean>(true);
   const [checkingLicense, setCheckingLicense] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
@@ -587,6 +602,141 @@ export default function App() {
       window.removeEventListener("focus", handleSyncData);
     };
   }, []);
+
+  const handleAddTripRequest = async (req: TripRequest) => {
+    setTripRequests((prev) => {
+      const updated = [req, ...prev];
+      localStorage.setItem("neutruck_trip_requests", JSON.stringify(updated));
+      return updated;
+    });
+
+    if (db) {
+      try {
+        const dbPath = String((db as any).path || (db as any).connection?.url || "");
+        let isPg = dbPath.includes("postgres");
+        if (!isPg) {
+          try {
+            await db.select("SELECT 1 FROM neutruck.trip_requests LIMIT 1");
+            isPg = true;
+          } catch (_) {
+            isPg = false;
+          }
+        }
+        const sql = isPg
+          ? `INSERT INTO neutruck.trip_requests (
+              id, client_name, client_phone, trip_type, pickup_location, dropoff_location,
+              requested_date, van_size, container_number, cargo_description, notes,
+              status, cancellation_reason, linked_job_id, created_by
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+            ON CONFLICT (id) DO UPDATE SET
+              client_name = EXCLUDED.client_name, client_phone = EXCLUDED.client_phone,
+              trip_type = EXCLUDED.trip_type, pickup_location = EXCLUDED.pickup_location,
+              dropoff_location = EXCLUDED.dropoff_location, requested_date = EXCLUDED.requested_date,
+              van_size = EXCLUDED.van_size, container_number = EXCLUDED.container_number,
+              cargo_description = EXCLUDED.cargo_description, notes = EXCLUDED.notes,
+              status = EXCLUDED.status, cancellation_reason = EXCLUDED.cancellation_reason,
+              linked_job_id = EXCLUDED.linked_job_id, updated_at = CURRENT_TIMESTAMP`
+          : `INSERT INTO trip_requests (
+              id, client_name, client_phone, trip_type, pickup_location, dropoff_location,
+              requested_date, van_size, container_number, cargo_description, notes,
+              status, cancellation_reason, linked_job_id, created_by
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET
+              client_name = excluded.client_name, client_phone = excluded.client_phone,
+              trip_type = excluded.trip_type, pickup_location = excluded.pickup_location,
+              dropoff_location = excluded.dropoff_location, requested_date = excluded.requested_date,
+              van_size = excluded.van_size, container_number = excluded.container_number,
+              cargo_description = excluded.cargo_description, notes = excluded.notes,
+              status = excluded.status, cancellation_reason = excluded.cancellation_reason,
+              linked_job_id = excluded.linked_job_id, updated_at = CURRENT_TIMESTAMP`;
+        await db.execute(sql, [
+          req.id, req.clientName, req.clientPhone || null, req.tripType,
+          req.pickupLocation, req.dropoffLocation, req.requestedDate,
+          req.vanSize || null, req.containerNumber || null, req.cargoDescription || null,
+          req.notes || null, req.status, req.cancellationReason || null,
+          req.linkedJobId || null, req.createdBy || null,
+        ]);
+      } catch (err: any) {
+        console.error("[DB ERROR]: Failed to save trip request:", err);
+        showAlert(`Failed to save trip request to DB: ${err.message || String(err)}`, "Database Error", "danger");
+      }
+    }
+  };
+
+  const handleUpdateTripRequest = async (updated: TripRequest) => {
+    setTripRequests((prev) => {
+      const next = prev.map((r) => (r.id === updated.id ? updated : r));
+      localStorage.setItem("neutruck_trip_requests", JSON.stringify(next));
+      return next;
+    });
+
+    if (db) {
+      try {
+        const dbPath = String((db as any).path || (db as any).connection?.url || "");
+        let isPg = dbPath.includes("postgres");
+        if (!isPg) {
+          try {
+            await db.select("SELECT 1 FROM neutruck.trip_requests LIMIT 1");
+            isPg = true;
+          } catch (_) {
+            isPg = false;
+          }
+        }
+        const sql = isPg
+          ? `UPDATE neutruck.trip_requests SET
+              client_name = $1, client_phone = $2, trip_type = $3, pickup_location = $4,
+              dropoff_location = $5, requested_date = $6, van_size = $7, container_number = $8,
+              cargo_description = $9, notes = $10, status = $11, cancellation_reason = $12,
+              linked_job_id = $13, updated_at = CURRENT_TIMESTAMP
+            WHERE id = $14`
+          : `UPDATE trip_requests SET
+              client_name = ?, client_phone = ?, trip_type = ?, pickup_location = ?,
+              dropoff_location = ?, requested_date = ?, van_size = ?, container_number = ?,
+              cargo_description = ?, notes = ?, status = ?, cancellation_reason = ?,
+              linked_job_id = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?`;
+        await db.execute(sql, [
+          updated.clientName, updated.clientPhone || null, updated.tripType,
+          updated.pickupLocation, updated.dropoffLocation, updated.requestedDate,
+          updated.vanSize || null, updated.containerNumber || null, updated.cargoDescription || null,
+          updated.notes || null, updated.status, updated.cancellationReason || null,
+          updated.linkedJobId || null, updated.id,
+        ]);
+      } catch (err: any) {
+        console.error("[DB ERROR]: Failed to update trip request:", err);
+        showAlert(`Failed to update trip request in DB: ${err.message || String(err)}`, "Database Error", "danger");
+      }
+    }
+  };
+
+  const handleDeleteTripRequest = async (id: string) => {
+    setTripRequests((prev) => {
+      const next = prev.filter((r) => r.id !== id);
+      localStorage.setItem("neutruck_trip_requests", JSON.stringify(next));
+      return next;
+    });
+
+    if (db) {
+      try {
+        const dbPath = String((db as any).path || (db as any).connection?.url || "");
+        let isPg = dbPath.includes("postgres");
+        if (!isPg) {
+          try {
+            await db.select("SELECT 1 FROM neutruck.trip_requests LIMIT 1");
+            isPg = true;
+          } catch (_) {
+            isPg = false;
+          }
+        }
+        await db.execute(
+          isPg ? "DELETE FROM neutruck.trip_requests WHERE id = $1" : "DELETE FROM trip_requests WHERE id = ?",
+          [id]
+        );
+      } catch (err: any) {
+        console.error("[DB ERROR]: Failed to delete trip request:", err);
+      }
+    }
+  };
 
   const handleAddClient = async (client: Omit<ClientShipper, "id">) => {
     const isDuplicate = clients.some(
@@ -1459,11 +1609,49 @@ export default function App() {
               await database.execute("ALTER TABLE neutruck.dispatch_jobs ADD COLUMN IF NOT EXISTS trip_type VARCHAR(64)").catch(() => {});
               await database.execute("ALTER TABLE neutruck.dispatch_jobs ALTER COLUMN waybill_number DROP NOT NULL").catch(() => {});
               await database.execute("ALTER TABLE neutruck.waybill_receipts ALTER COLUMN waybill_number DROP NOT NULL").catch(() => {});
+              await database.execute(`CREATE TABLE IF NOT EXISTS neutruck.trip_requests (
+                id VARCHAR(64) PRIMARY KEY,
+                client_name VARCHAR(255) NOT NULL,
+                client_phone VARCHAR(64),
+                trip_type VARCHAR(64) NOT NULL DEFAULT 'Delivery',
+                pickup_location TEXT NOT NULL,
+                dropoff_location TEXT NOT NULL,
+                requested_date VARCHAR(64) NOT NULL,
+                van_size VARCHAR(64),
+                container_number VARCHAR(128),
+                cargo_description TEXT,
+                notes TEXT,
+                status VARCHAR(64) NOT NULL DEFAULT 'Pending Confirmation',
+                cancellation_reason TEXT,
+                linked_job_id VARCHAR(64),
+                created_by VARCHAR(128),
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+              )`).catch(() => {});
             } else {
               await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN driver_overtime_hours NUMERIC DEFAULT 0").catch(() => {});
               await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN helper_overtime_hours NUMERIC DEFAULT 0").catch(() => {});
               await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN reference_number TEXT").catch(() => {});
               await database.execute("ALTER TABLE dispatch_jobs ADD COLUMN trip_type TEXT").catch(() => {});
+              await database.execute(`CREATE TABLE IF NOT EXISTS trip_requests (
+                id TEXT PRIMARY KEY,
+                client_name TEXT NOT NULL,
+                client_phone TEXT,
+                trip_type TEXT NOT NULL DEFAULT 'Delivery',
+                pickup_location TEXT NOT NULL,
+                dropoff_location TEXT NOT NULL,
+                requested_date TEXT NOT NULL,
+                van_size TEXT,
+                container_number TEXT,
+                cargo_description TEXT,
+                notes TEXT,
+                status TEXT NOT NULL DEFAULT 'Pending Confirmation',
+                cancellation_reason TEXT,
+                linked_job_id TEXT,
+                created_by TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+              )`).catch(() => {});
             }
 
             const [
@@ -1482,6 +1670,7 @@ export default function App() {
               dbFuel,
               dbInspection,
               dbProfile,
+              dbTripRequests,
             ] = await Promise.all([
               database.select<any[]>(`SELECT name FROM ${schemaPrefix}truck_models ORDER BY id ASC`).catch(() => []),
               database.select<any[]>(`SELECT * FROM ${schemaPrefix}driver_profiles ORDER BY name ASC`).catch(() => []),
@@ -1498,6 +1687,7 @@ export default function App() {
               database.select<any[]>(`SELECT * FROM ${schemaPrefix}fuel_topup_logs ORDER BY topup_date DESC`).catch(() => []),
               database.select<any[]>(`SELECT * FROM ${schemaPrefix}unit_inspection_logs ORDER BY inspection_date DESC`).catch(() => []),
               database.select<any[]>(`SELECT * FROM ${schemaPrefix}company_profile WHERE id = 1`).catch(() => []),
+              database.select<any[]>(`SELECT * FROM ${schemaPrefix}trip_requests ORDER BY created_at DESC`).catch(() => []),
             ]);
 
             if (dbProfile && dbProfile.length > 0) {
@@ -1776,6 +1966,28 @@ export default function App() {
                 overallStatus: i.overall_status as any,
                 checklist: typeof i.checklist === "string" ? JSON.parse(i.checklist) : i.checklist,
                 notes: i.notes || "",
+              })));
+            }
+
+            if (dbTripRequests) {
+              setTripRequests(dbTripRequests.map((r) => ({
+                id: r.id,
+                clientName: r.client_name,
+                clientPhone: r.client_phone || undefined,
+                tripType: (r.trip_type || "Delivery") as any,
+                pickupLocation: r.pickup_location,
+                dropoffLocation: r.dropoff_location,
+                requestedDate: r.requested_date,
+                vanSize: r.van_size || undefined,
+                containerNumber: r.container_number || undefined,
+                cargoDescription: r.cargo_description || undefined,
+                notes: r.notes || undefined,
+                status: (r.status || "Pending Confirmation") as any,
+                cancellationReason: r.cancellation_reason || undefined,
+                linkedJobId: r.linked_job_id || undefined,
+                createdBy: r.created_by || undefined,
+                createdAt: r.created_at || undefined,
+                updatedAt: r.updated_at || undefined,
               })));
             }
           } catch (fetchErr) {
@@ -2845,6 +3057,10 @@ export default function App() {
         showChangePassword={showChangePassword}
         setShowChangePassword={setShowChangePassword}
         jobs={jobs}
+        tripRequests={tripRequests}
+        handleAddTripRequest={handleAddTripRequest}
+        handleUpdateTripRequest={handleUpdateTripRequest}
+        handleDeleteTripRequest={handleDeleteTripRequest}
         vehicles={vehicles}
         drivers={drivers}
         helpers={helpers}
@@ -2985,6 +3201,10 @@ function AppContent({
   handleAddClient,
   handleUpdateClient,
   handleDeleteClient,
+  tripRequests,
+  handleAddTripRequest,
+  handleUpdateTripRequest,
+  handleDeleteTripRequest,
   handleAddPort,
   handleUpdatePort,
   handleDeletePort,
@@ -3056,6 +3276,28 @@ function AppContent({
           )
         ) : (
           <GeofenceGatekeeper user={user} onLogout={logout}>
+            {activeTab === "trip-requests" && (
+              <TripRequestsPage
+                requests={tripRequests}
+                jobs={jobs}
+                vehicles={vehicles}
+                drivers={drivers}
+                helpers={helpers}
+                clients={clients}
+                roroRoutes={routes}
+                origins={origins}
+                destinations={destinations}
+                onAddRequest={handleAddTripRequest}
+                onUpdateRequest={handleUpdateTripRequest}
+                onDeleteRequest={handleDeleteTripRequest}
+                onAddJob={handleAddJob}
+                onUpdateJob={handleUpdateJob}
+                onReloadData={handleSyncData}
+                onOpenClientsPage={() => setActiveTab("clients")}
+                onOpenRoroPage={() => setActiveTab("roro")}
+                onOpenDestinationsPage={() => setActiveTab("destinations")}
+              />
+            )}
             {activeTab === "dispatch" && (
               <DispatchBoardPage
                 jobs={jobs}

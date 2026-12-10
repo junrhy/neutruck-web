@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useAuth } from "../hooks/useAuth";
 
 export type Tab =
+  | "trip-requests"
   | "dispatch"
   | "map"
   | "fleet"
@@ -77,7 +78,7 @@ export default function Header({
   const now = new Date();
   const dateStr = now.toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" });
 
-  const isOperationsActive = ["dispatch", "map", "fleet", "fuel", "inspection", "drivers", "helpers", "clients", "roro", "origins", "destinations"].includes(activeTab);
+  const isOperationsActive = ["trip-requests", "dispatch", "map", "fleet", "fuel", "inspection", "drivers", "helpers", "clients", "roro", "origins", "destinations"].includes(activeTab);
   const isBillingActive = ["waybills", "maintenance"].includes(activeTab);
   const isAnalyticsActive = [
     "reports",
@@ -156,6 +157,11 @@ export default function Header({
               {openDropdown === "operations" && (
                 <div className="nav-dropdown-menu" style={{ display: "flex" }}>
                   <div className="nav-dropdown-content">
+                    {hasPermission("dispatch") && (
+                      <button className={`dropdown-item ${activeTab === "trip-requests" ? "active" : ""}`} onClick={() => handleSelectTab("trip-requests")}>
+                        <span className="menu-icon">📥</span> Trip Requests
+                      </button>
+                    )}
                     {hasPermission("dispatch") && (
                       <button className={`dropdown-item ${activeTab === "dispatch" ? "active" : ""}`} onClick={() => handleSelectTab("dispatch")}>
                         <span className="menu-icon">📦</span> Dispatch Board
