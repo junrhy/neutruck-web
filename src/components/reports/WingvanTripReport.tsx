@@ -722,15 +722,14 @@ export const WingvanTripReport: React.FC<WingvanTripReportProps> = ({
             </div>
             <div style={{ width: "80%", borderBottom: "1px solid var(--text-main)", margin: "0.25rem 0" }} />
             <span style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--text-main)" }}>
-              {sigPreparedBy || "Operations Staff"}
+              {sigPreparedBy || "\u00A0"}
             </span>
-            <span style={{ fontSize: "0.68rem", color: "var(--text-dim)" }}>Manifest Controller</span>
           </div>
 
           {/* Checked By */}
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textTransform: "uppercase" }}>
             <span style={{ fontSize: "0.72rem", color: "var(--text-dim)", fontWeight: 700, marginBottom: "0.25rem" }}>
-              Checked &amp; Audited By:
+              Checked By:
             </span>
             <div style={{ height: "45px", display: "flex", alignItems: "flex-end" }}>
               {sigCheckedByImg && (
@@ -739,9 +738,8 @@ export const WingvanTripReport: React.FC<WingvanTripReportProps> = ({
             </div>
             <div style={{ width: "80%", borderBottom: "1px solid var(--text-main)", margin: "0.25rem 0" }} />
             <span style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--text-main)" }}>
-              {sigCheckedBy || "Fleet Supervisor"}
+              {sigCheckedBy || "\u00A0"}
             </span>
-            <span style={{ fontSize: "0.68rem", color: "var(--text-dim)" }}>Fleet Auditor</span>
           </div>
 
           {/* Approved By */}
@@ -756,9 +754,8 @@ export const WingvanTripReport: React.FC<WingvanTripReportProps> = ({
             </div>
             <div style={{ width: "80%", borderBottom: "1px solid var(--text-main)", margin: "0.25rem 0" }} />
             <span style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--text-main)" }}>
-              {sigApprovedBy || "General Manager"}
+              {sigApprovedBy || "\u00A0"}
             </span>
-            <span style={{ fontSize: "0.68rem", color: "var(--text-dim)" }}>Authorized Manager</span>
           </div>
         </div>
       </div>

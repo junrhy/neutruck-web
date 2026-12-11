@@ -365,6 +365,21 @@ export const DailyTripReport: React.FC<DailyTripReportProps> = ({
                 ))
               )}
             </tbody>
+            {filteredJobs.length > 0 && (
+              <tfoot>
+                <tr style={{ background: "var(--bg-main)", borderTop: "2px solid var(--border)", fontWeight: 800 }}>
+                  <td colSpan={8} style={{ padding: "0.55rem 0.6rem", textAlign: "right", fontSize: "0.78rem", color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                    TOTAL BIRADA (PAY):
+                  </td>
+                  <td style={{ padding: "0.55rem 0.6rem", textAlign: "right", fontWeight: 900, color: "var(--success)" }}>
+                    ₱{filteredJobs.reduce((sum, j) => sum + (j.driverRate || 0), 0).toLocaleString()}
+                  </td>
+                  <td style={{ padding: "0.55rem 0.6rem", textAlign: "right", fontWeight: 900, color: "var(--purple)" }}>
+                    ₱{filteredJobs.reduce((sum, j) => sum + (j.helperCommission || 0), 0).toLocaleString()}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
 

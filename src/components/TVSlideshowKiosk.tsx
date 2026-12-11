@@ -49,6 +49,7 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
   const [maintenanceLogs, setMaintenanceLogs] = useState<MaintenanceLog[]>(initialMaintenance);
   const [topupLogs, setTopupLogs] = useState<FuelTopupLog[]>(initialTopup);
   const [clients, setClients] = useState<any[]>([]);
+  const [tripRequests, setTripRequests] = useState<any[]>([]);
   const [driverBasicPayMap, setDriverBasicPayMap] = useState<Record<string, number>>({});
   const [helperBasicPayMap, setHelperBasicPayMap] = useState<Record<string, number>>({});
 
@@ -106,6 +107,7 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
           dbClients,
           dbDrivers,
           dbHelpers,
+          dbTripRequests,
         ] = await Promise.all([
           dbInstance.select<any[]>(`SELECT * FROM ${schemaPrefix}truck_vehicles`).catch(() => []),
           dbInstance.select<any[]>(`SELECT * FROM ${schemaPrefix}dispatch_jobs`).catch(() => []),
@@ -115,9 +117,14 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
           dbInstance.select<any[]>(`SELECT * FROM ${schemaPrefix}client_shippers`).catch(() => []),
           dbInstance.select<any[]>(`SELECT name, basic_pay FROM ${schemaPrefix}driver_profiles`).catch(() => []),
           dbInstance.select<any[]>(`SELECT name, basic_pay FROM ${schemaPrefix}helper_profiles`).catch(() => []),
+          dbInstance.select<any[]>(`SELECT * FROM ${schemaPrefix}trip_requests ORDER BY created_at DESC`).catch(() => []),
         ]);
 
         if (isCancelled) return;
+
+        if (dbTripRequests) {
+          setTripRequests(dbTripRequests);
+        }
 
         if (dbDrivers) {
           const dMap: Record<string, number> = {};
@@ -299,6 +306,7 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
   // TV Wall Slides List
   const availableSlides = [
     { id: "fleet-command", label: "Fleet Command", icon: "🚚" },
+    { id: "trip-requests", label: "Trip Requests", icon: "📥" },
     { id: "dispatch-kpi", label: "Dispatches & Waybills", icon: "📦" },
     { id: "fuel-gauges", label: "Fuel & Capacity", icon: "🛢️" },
     { id: "financial-kpi", label: "Financial KPI", icon: "📊" },
@@ -1265,6 +1273,120 @@ export const TVSlideshowKiosk: React.FC<TVSlideshowKioskProps> = ({
                                   }}
                                 >
                                   <span>{indicatorIcon}</span> {rec.dueDaysText}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* SLIDE 6: 📥 Live Trip Requests Queue */}
+        {activeSlide?.id === "trip-requests" && (() => {
+          const pendingReqs = tripRequests.filter((r) => r.status === "Pending Confirmation");
+          const confirmedReqs = tripRequests.filter((r) => r.status === "Confirmed");
+          const dispatchedReqs = tripRequests.filter((r) => r.status === "Dispatched");
+          const cancelledReqs = tripRequests.filter((r) => r.status === "Cancelled");
+
+          const statusOrder: Record<string, number> = {
+            "Pending Confirmation": 0,
+            Confirmed: 1,
+            Dispatched: 2,
+            Cancelled: 3,
+          };
+          const sortedReqs = [...tripRequests]
+            .sort((a, b) => (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9))
+            .slice(0, 14);
+
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem", height: "100%" }}>
+              {/* Top 4 KPI Tiles */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "1rem" }}>
+                <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderLeft: "4px solid #d97706", borderRadius: "14px", padding: "1.1rem 1.25rem" }}>
+                  <div style={{ fontSize: "0.78rem", fontWeight: 800, color: "#d97706", textTransform: "uppercase" }}>⏳ Pending Confirmation</div>
+                  <div style={{ fontSize: "2.3rem", fontWeight: 900, color: "var(--text-main)", marginTop: "0.2rem" }}>{pendingReqs.length}</div>
+                </div>
+                <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderLeft: "4px solid #059669", borderRadius: "14px", padding: "1.1rem 1.25rem" }}>
+                  <div style={{ fontSize: "0.78rem", fontWeight: 800, color: "#059669", textTransform: "uppercase" }}>✅ Confirmed (Ready)</div>
+                  <div style={{ fontSize: "2.3rem", fontWeight: 900, color: "var(--text-main)", marginTop: "0.2rem" }}>{confirmedReqs.length}</div>
+                </div>
+                <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderLeft: "4px solid #0284c7", borderRadius: "14px", padding: "1.1rem 1.25rem" }}>
+                  <div style={{ fontSize: "0.78rem", fontWeight: 800, color: "#0284c7", textTransform: "uppercase" }}>🚛 Dispatched</div>
+                  <div style={{ fontSize: "2.3rem", fontWeight: 900, color: "var(--text-main)", marginTop: "0.2rem" }}>{dispatchedReqs.length}</div>
+                </div>
+                <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderLeft: "4px solid #dc2626", borderRadius: "14px", padding: "1.1rem 1.25rem" }}>
+                  <div style={{ fontSize: "0.78rem", fontWeight: 800, color: "#dc2626", textTransform: "uppercase" }}>❌ Cancelled</div>
+                  <div style={{ fontSize: "2.3rem", fontWeight: 900, color: "var(--text-main)", marginTop: "0.2rem" }}>{cancelledReqs.length}</div>
+                </div>
+              </div>
+
+              {/* Live Queue Table */}
+              <div style={{ flex: 1, background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "14px", overflow: "hidden", display: "flex", flexDirection: "column" }}>
+                <div style={{ padding: "0.85rem 1.2rem", borderBottom: "1px solid var(--border)", background: "var(--bg-main)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span style={{ fontSize: "1rem", fontWeight: 800, color: "var(--text-main)" }}>📥 Live Trip Request Queue</span>
+                  <span style={{ fontSize: "0.8rem", color: "var(--text-dim)", fontWeight: 600 }}>Total: {tripRequests.length} requests</span>
+                </div>
+                <div style={{ overflowY: "auto", flex: 1 }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.88rem" }}>
+                    <thead>
+                      <tr style={{ background: "var(--bg-main)", color: "var(--text-dim)", textAlign: "left", fontSize: "0.75rem", textTransform: "uppercase", borderBottom: "1px solid var(--border)" }}>
+                        <th style={{ padding: "0.65rem 1rem" }}>Request ID</th>
+                        <th style={{ padding: "0.65rem 1rem" }}>Shipper</th>
+                        <th style={{ padding: "0.65rem 1rem" }}>Type</th>
+                        <th style={{ padding: "0.65rem 1rem" }}>Route</th>
+                        <th style={{ padding: "0.65rem 1rem" }}>Details</th>
+                        <th style={{ padding: "0.65rem 1rem" }}>Requested</th>
+                        <th style={{ padding: "0.65rem 1rem" }}>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sortedReqs.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} style={{ padding: "2rem", textAlign: "center", color: "var(--text-dim)" }}>
+                            No trip requests logged yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        sortedReqs.map((r) => {
+                          const stColor =
+                            r.status === "Pending Confirmation"
+                              ? "#d97706"
+                              : r.status === "Confirmed"
+                                ? "#059669"
+                                : r.status === "Dispatched"
+                                  ? "#0284c7"
+                                  : "#dc2626";
+                          const stBg =
+                            r.status === "Pending Confirmation"
+                              ? "rgba(245, 158, 11, 0.14)"
+                              : r.status === "Confirmed"
+                                ? "rgba(16, 185, 129, 0.14)"
+                                : r.status === "Dispatched"
+                                  ? "rgba(2, 132, 199, 0.14)"
+                                  : "rgba(239, 68, 68, 0.14)";
+                          const detailParts = [
+                            r.van_size ? `Van: ${r.van_size}` : "",
+                            r.container_number ? `Cont: ${r.container_number}` : "",
+                            r.waybill_number ? `WB: ${r.waybill_number}` : "",
+                          ].filter(Boolean);
+
+                          return (
+                            <tr key={r.id} style={{ borderBottom: "1px solid var(--border)", color: "var(--text-main)" }}>
+                              <td style={{ padding: "0.6rem 1rem", fontFamily: "monospace", fontWeight: 700, color: "var(--primary)" }}>{r.id}</td>
+                              <td style={{ padding: "0.6rem 1rem", fontWeight: 800, color: "var(--text-main)" }}>{r.client_name}</td>
+                              <td style={{ padding: "0.6rem 1rem", color: "var(--text-main)" }}>{r.trip_type}</td>
+                              <td style={{ padding: "0.6rem 1rem", color: "var(--text-main)" }}>{r.pickup_location} ➔ {r.dropoff_location}</td>
+                              <td style={{ padding: "0.6rem 1rem", fontSize: "0.8rem", color: "var(--text-dim)" }}>{detailParts.join(" • ") || "—"}</td>
+                              <td style={{ padding: "0.6rem 1rem", fontSize: "0.8rem", color: "var(--text-dim)" }}>{r.requested_date}</td>
+                              <td style={{ padding: "0.6rem 1rem" }}>
+                                <span style={{ padding: "0.2rem 0.6rem", borderRadius: "999px", background: stBg, color: stColor, fontWeight: 800, fontSize: "0.75rem" }}>
+                                  ● {r.status}
                                 </span>
                               </td>
                             </tr>
