@@ -525,11 +525,19 @@ export default function TripRequestsPage({
             <span>📥</span> Trip Requests
           </h2>
           <p style={{ margin: "0.2rem 0 0 0", fontSize: "0.82rem", color: "var(--text-dim)" }}>
-            Log shipper requests from mobile, confirm before dispatch, then issue directly to the Dispatch Board.
+            Log, confirm, and dispatch shipper requests.
           </p>
         </div>
 
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "nowrap" }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={openNewRequestModal}
+            style={{ minHeight: "38px", padding: "0 0.85rem", fontWeight: 800, fontSize: "0.82rem", whiteSpace: "nowrap" }}
+          >
+            + New Request
+          </button>
           <button
             type="button"
             className="btn btn-outline"
@@ -539,38 +547,30 @@ export default function TripRequestsPage({
               setCopiedLink(true);
               setTimeout(() => setCopiedLink(false), 2500);
             }}
-            style={{ minHeight: "42px", padding: "0 0.9rem", fontWeight: 700 }}
-            title="Copy Trip Request form link"
+            style={{ minHeight: "38px", padding: "0 0.75rem", fontWeight: 700, fontSize: "0.8rem", whiteSpace: "nowrap" }}
+            title="Copy Request Form Link"
           >
-            {copiedLink ? "✅ Link Copied!" : "🔗 Copy Request Form Link"}
+            {copiedLink ? "✅ Copied!" : "🔗 Form Link"}
           </button>
           <button
             type="button"
             className="btn btn-outline"
             onClick={handleReload}
-            style={{ minHeight: "42px", padding: "0 0.9rem", fontWeight: 700 }}
+            style={{ minHeight: "38px", padding: "0 0.65rem", fontWeight: 700, fontSize: "0.85rem", whiteSpace: "nowrap" }}
+            title="Reload Trip Requests"
+            aria-label="Reload Trip Requests"
           >
-            {isReloading ? "⏳ Syncing..." : "🔄 Reload"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={openNewRequestModal}
-            style={{ minHeight: "42px", padding: "0 1.15rem", fontWeight: 800, fontSize: "0.9rem" }}
-          >
-            + New Trip Request
+            {isReloading ? "⏳" : "🔄"}
           </button>
         </div>
       </div>
 
-      {/* Status Filter Tabs (Mobile-scrollable) */}
+      {/* Status Filter Tabs (Compact wrap on mobile) */}
       <div
         style={{
           display: "flex",
-          gap: "0.45rem",
-          overflowX: "auto",
-          paddingBottom: "0.25rem",
-          WebkitOverflowScrolling: "touch",
+          gap: "0.35rem",
+          flexWrap: "wrap",
         }}
       >
         {(["Pending Confirmation", "Confirmed", "Dispatched", "Completed", "Cancelled", "All"] as const).map((tab) => {
@@ -583,30 +583,29 @@ export default function TripRequestsPage({
               type="button"
               onClick={() => setStatusTab(tab)}
               style={{
-                flexShrink: 0,
-                minHeight: "40px",
-                padding: "0.45rem 0.9rem",
-                borderRadius: "10px",
+                minHeight: "34px",
+                padding: "0.3rem 0.65rem",
+                borderRadius: "8px",
                 border: isActive ? "1px solid var(--primary)" : "1px solid var(--border)",
                 background: isActive ? "var(--primary)" : "var(--bg-card)",
                 color: isActive ? "#ffffff" : "var(--text-main)",
                 fontWeight: 700,
-                fontSize: "0.82rem",
+                fontSize: "0.76rem",
                 cursor: "pointer",
                 display: "inline-flex",
                 alignItems: "center",
-                gap: "0.45rem",
+                gap: "0.35rem",
               }}
             >
               {badgeMeta && <span>{badgeMeta.icon}</span>}
-              <span>{tab}</span>
+              <span>{tab === "Pending Confirmation" ? "Pending" : tab}</span>
               <span
                 style={{
                   background: isActive ? "rgba(255,255,255,0.25)" : "rgba(148, 163, 184, 0.18)",
                   color: isActive ? "#ffffff" : "var(--text-dim)",
-                  padding: "0.08rem 0.45rem",
+                  padding: "0.05rem 0.38rem",
                   borderRadius: "10px",
-                  fontSize: "0.72rem",
+                  fontSize: "0.68rem",
                   fontWeight: 800,
                 }}
               >
@@ -618,21 +617,21 @@ export default function TripRequestsPage({
       </div>
 
       {/* Search & Date Filter Bar */}
-      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+      <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}>
         <input
           type="text"
           className="form-input"
-          placeholder="🔍 Search by shipper, pickup, dropoff, container #, waybill #, ref #..."
+          placeholder="🔍 Search shipper, route, container #, waybill #..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{ flex: 1, minWidth: "220px", minHeight: "42px", fontSize: "0.9rem" }}
+          style={{ flex: "1 1 200px", minWidth: 0, minHeight: "38px", fontSize: "0.85rem", boxSizing: "border-box" }}
         />
 
         <select
           className="form-select"
           value={dateRange}
           onChange={(e) => setDateRange(e.target.value)}
-          style={{ minHeight: "42px", minWidth: "160px", fontWeight: 700, fontSize: "0.84rem" }}
+          style={{ flex: "0 1 160px", minWidth: "140px", minHeight: "38px", fontWeight: 700, fontSize: "0.8rem", boxSizing: "border-box" }}
           aria-label="Filter by date range"
         >
           <option value="today">📅 Today</option>
@@ -685,8 +684,8 @@ export default function TripRequestsPage({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
-            gap: "0.9rem",
+            gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 300px), 1fr))",
+            gap: "0.75rem",
           }}
         >
           {filteredRequests.map((req) => {
@@ -703,10 +702,12 @@ export default function TripRequestsPage({
                   border: "1px solid var(--border)",
                   borderLeft: `4px solid ${st.color}`,
                   borderRadius: "12px",
-                  padding: "1rem",
+                  padding: "0.85rem",
                   display: "flex",
                   flexDirection: "column",
-                  gap: "0.65rem",
+                  gap: "0.55rem",
+                  minWidth: 0,
+                  wordBreak: "break-word",
                 }}
               >
                 {/* Top Row: Status + Trip Type + Edit */}
