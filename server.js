@@ -1216,6 +1216,137 @@ setInterval(async () => {
   }
 }, 60 * 1000);
 
+// =========================================================================
+// EXTERNAL MULTI-TMS HANDOFF API (For Brokerage App -> Trucker TMS)
+// =========================================================================
+app.post("/api/external/trip-requests", async (req, res) => {
+  if (!pool) {
+    return res.status(503).json({ ok: false, error: "Database not connected." });
+  }
+  const configuredKey = process.env.TMS_API_KEY || "";
+  if (configuredKey) {
+    const provided = req.headers["x-api-key"] || "";
+    if (provided !== configuredKey) {
+      return res.status(401).json({ ok: false, error: "Invalid API key." });
+    }
+  }
+
+  const {
+    clientName,
+    clientPhone,
+    tripType = "Delivery",
+    pickupLocation,
+    dropoffLocation,
+    requestedDate,
+    vanSize,
+    containerNumber,
+    sealNumber,
+    waybillNumber,
+    referenceNumber,
+    cargoDescription,
+    notes,
+    createdBy = "Brokerage Portal",
+  } = req.body || {};
+
+  if (!clientName || !pickupLocation || !dropoffLocation) {
+    return res.status(400).json({ ok: false, error: "clientName, pickupLocation, and dropoffLocation are required." });
+  }
+
+  try {
+    const now = new Date();
+    const yymmdd = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+    const id = `REQ-${yymmdd}-${Math.floor(100 + Math.random() * 900)}`;
+    const reqDate = requestedDate || now.toISOString().replace("T", " ").substring(0, 16);
+    const nowLabel = now.toLocaleString("en-PH", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const history = [{ timestamp: nowLabel, status: "Pending Confirmation", note: `Pushed from ${createdBy}` }];
+
+    await pool.query(
+      `INSERT INTO neutruck.trip_requests (
+        id, client_name, client_phone, trip_type, pickup_location, dropoff_location,
+        requested_date, van_size, container_number, seal_number, waybill_number, reference_number,
+        cargo_description, notes, status, status_history, created_by
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'Pending Confirmation',$15::jsonb,$16)`,
+      [
+        id,
+        String(clientName).trim(),
+        clientPhone ? String(clientPhone).trim() : null,
+        String(tripType),
+        String(pickupLocation).trim(),
+        String(dropoffLocation).trim(),
+        reqDate,
+        vanSize ? String(vanSize).trim() : null,
+        containerNumber ? String(containerNumber).trim().toUpperCase() : null,
+        sealNumber ? String(sealNumber).trim().toUpperCase() : null,
+        waybillNumber ? String(waybillNumber).trim() : null,
+        referenceNumber ? String(referenceNumber).trim() : null,
+        cargoDescription ? String(cargoDescription).trim() : null,
+        notes ? String(notes).trim() : null,
+        JSON.stringify(history),
+        String(createdBy),
+      ]
+    );
+
+    const protocol = req.headers["x-forwarded-proto"] || req.protocol || "https";
+    const host = req.headers["x-forwarded-host"] || req.get("host");
+    const trackingUrl = host ? `${protocol}://${host}/?mode=track&req=${encodeURIComponent(id)}` : `/?mode=track&req=${encodeURIComponent(id)}`;
+
+    return res.json({ ok: true, requestId: id, status: "Pending Confirmation", trackingUrl });
+  } catch (err) {
+    console.error("❌ External trip-request insert error:", err.message);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.get("/api/external/trip-requests/:id", async (req, res) => {
+  if (!pool) {
+    return res.status(503).json({ ok: false, error: "Database not connected." });
+  }
+  const configuredKey = process.env.TMS_API_KEY || "";
+  if (configuredKey) {
+    const provided = req.headers["x-api-key"] || "";
+    if (provided !== configuredKey) {
+      return res.status(401).json({ ok: false, error: "Invalid API key." });
+    }
+  }
+
+  try {
+    const reqRes = await pool.query("SELECT * FROM neutruck.trip_requests WHERE id = $1 LIMIT 1", [req.params.id]);
+    if (!reqRes.rows || reqRes.rows.length === 0) {
+      return res.status(404).json({ ok: false, error: "Trip request not found." });
+    }
+    const r = reqRes.rows[0];
+    let linkedJob = null;
+    if (r.linked_job_id) {
+      const jobRes = await pool.query(
+        "SELECT id, waybill_number, truck_plate, driver_name, delivery_status, current_location, dispatch_date, updated_at FROM neutruck.dispatch_jobs WHERE id = $1 LIMIT 1",
+        [r.linked_job_id]
+      );
+      if (jobRes.rows && jobRes.rows.length > 0) {
+        linkedJob = jobRes.rows[0];
+      }
+    }
+    const effectiveStatus =
+      r.status === "Dispatched" && linkedJob?.delivery_status === "Delivered" ? "Completed" : r.status;
+
+    return res.json({
+      ok: true,
+      requestId: r.id,
+      status: effectiveStatus,
+      containerNumber: r.container_number || null,
+      sealNumber: r.seal_number || null,
+      waybillNumber: r.waybill_number || linkedJob?.waybill_number || null,
+      truckPlate: linkedJob?.truck_plate || null,
+      driverName: linkedJob?.driver_name || null,
+      currentLocation: linkedJob?.current_location || null,
+      deliveryStatus: linkedJob?.delivery_status || null,
+      cancellationReason: r.cancellation_reason || null,
+    });
+  } catch (err) {
+    console.error("❌ External trip-request status error:", err.message);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // Serve Vite Static Files in Production
 const distPath = path.join(__dirname, "dist");
 app.use(express.static(distPath));
