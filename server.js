@@ -1339,7 +1339,7 @@ app.get("/api/external/trip-requests/:id", async (req, res) => {
     let linkedJob = null;
     if (r.linked_job_id) {
       const jobRes = await pool.query(
-        "SELECT id, waybill_number, truck_plate, driver_name, delivery_status, current_location, dispatch_date, updated_at FROM neutruck.dispatch_jobs WHERE id = $1 LIMIT 1",
+        "SELECT id, waybill_number, truck_plate, driver_name, delivery_status, current_location, status_history, dispatch_date, updated_at FROM neutruck.dispatch_jobs WHERE id = $1 LIMIT 1",
         [r.linked_job_id]
       );
       if (jobRes.rows && jobRes.rows.length > 0) {
@@ -1348,6 +1348,17 @@ app.get("/api/external/trip-requests/:id", async (req, res) => {
     }
     const effectiveStatus =
       r.status === "Dispatched" && linkedJob?.delivery_status === "Delivered" ? "Completed" : r.status;
+
+    let latestLogLocation = null;
+    let latestLogTime = null;
+    if (Array.isArray(linkedJob?.status_history) && linkedJob.status_history.length > 0) {
+      const withLoc = [...linkedJob.status_history].reverse().find((h) => h && (h.location || h.currentLocation));
+      if (withLoc) {
+        latestLogLocation = withLoc.location || withLoc.currentLocation || null;
+        latestLogTime = withLoc.timestamp || withLoc.updatedAt || null;
+      }
+    }
+    const resolvedLocation = linkedJob?.current_location || latestLogLocation || null;
 
     return res.json({
       ok: true,
@@ -1358,7 +1369,8 @@ app.get("/api/external/trip-requests/:id", async (req, res) => {
       waybillNumber: r.waybill_number || linkedJob?.waybill_number || null,
       truckPlate: linkedJob?.truck_plate || null,
       driverName: linkedJob?.driver_name || null,
-      currentLocation: linkedJob?.current_location || null,
+      currentLocation: resolvedLocation,
+      lastLocationUpdatedAt: latestLogTime || linkedJob?.updated_at || null,
       deliveryStatus: linkedJob?.delivery_status || null,
       cancellationReason: r.cancellation_reason || null,
     });
