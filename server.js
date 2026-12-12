@@ -1232,6 +1232,7 @@ app.post("/api/external/trip-requests", async (req, res) => {
   }
 
   const {
+    externalId,
     clientName,
     clientPhone,
     tripType = "Delivery",
@@ -1253,9 +1254,33 @@ app.post("/api/external/trip-requests", async (req, res) => {
   }
 
   try {
+    const protocol = req.headers["x-forwarded-proto"] || req.protocol || "https";
+    const host = req.headers["x-forwarded-host"] || req.get("host");
+    const makeTrackingUrl = (reqId) =>
+      host ? `${protocol}://${host}/?mode=track&req=${encodeURIComponent(reqId)}` : `/?mode=track&req=${encodeURIComponent(reqId)}`;
+
+    // Idempotency check: if externalId is provided and already exists, return existing record without duplicating
+    const cleanExternalId = externalId ? String(externalId).trim() : "";
+    if (cleanExternalId) {
+      const existingRes = await pool.query(
+        "SELECT id, status FROM neutruck.trip_requests WHERE id = $1 LIMIT 1",
+        [cleanExternalId]
+      );
+      if (existingRes.rows && existingRes.rows.length > 0) {
+        const existing = existingRes.rows[0];
+        return res.json({
+          ok: true,
+          deduplicated: true,
+          requestId: existing.id,
+          status: existing.status,
+          trackingUrl: makeTrackingUrl(existing.id),
+        });
+      }
+    }
+
     const now = new Date();
     const yymmdd = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
-    const id = `REQ-${yymmdd}-${Math.floor(100 + Math.random() * 900)}`;
+    const id = cleanExternalId || `REQ-${yymmdd}-${Math.floor(100 + Math.random() * 900)}`;
     const reqDate = requestedDate || now.toISOString().replace("T", " ").substring(0, 16);
     const nowLabel = now.toLocaleString("en-PH", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
     const history = [{ timestamp: nowLabel, status: "Pending Confirmation", note: `Pushed from ${createdBy}` }];
@@ -1286,11 +1311,7 @@ app.post("/api/external/trip-requests", async (req, res) => {
       ]
     );
 
-    const protocol = req.headers["x-forwarded-proto"] || req.protocol || "https";
-    const host = req.headers["x-forwarded-host"] || req.get("host");
-    const trackingUrl = host ? `${protocol}://${host}/?mode=track&req=${encodeURIComponent(id)}` : `/?mode=track&req=${encodeURIComponent(id)}`;
-
-    return res.json({ ok: true, requestId: id, status: "Pending Confirmation", trackingUrl });
+    return res.json({ ok: true, deduplicated: false, requestId: id, status: "Pending Confirmation", trackingUrl: makeTrackingUrl(id) });
   } catch (err) {
     console.error("❌ External trip-request insert error:", err.message);
     return res.status(500).json({ ok: false, error: err.message });
