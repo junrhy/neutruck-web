@@ -1380,6 +1380,37 @@ app.get("/api/external/trip-requests/:id", async (req, res) => {
   }
 });
 
+app.delete("/api/external/trip-requests/:id", async (req, res) => {
+  if (!pool) {
+    return res.status(503).json({ ok: false, error: "Database not connected." });
+  }
+  const configuredKey = process.env.TMS_API_KEY || "";
+  if (configuredKey) {
+    const provided = req.headers["x-api-key"] || "";
+    if (provided !== configuredKey) {
+      return res.status(401).json({ ok: false, error: "Invalid API key." });
+    }
+  }
+  try {
+    const reqRes = await pool.query("SELECT id, status, linked_job_id FROM neutruck.trip_requests WHERE id = $1 LIMIT 1", [req.params.id]);
+    if (!reqRes.rows || reqRes.rows.length === 0) {
+      return res.json({ ok: true, deleted: true, alreadyGone: true });
+    }
+    const r = reqRes.rows[0];
+    if (r.status !== "Pending Confirmation" && r.status !== "Cancelled") {
+      return res.status(409).json({
+        ok: false,
+        error: `Cannot cancel/delete: request is already "${r.status}" on the TMS.`,
+      });
+    }
+    await pool.query("DELETE FROM neutruck.trip_requests WHERE id = $1", [r.id]);
+    return res.json({ ok: true, deleted: true, requestId: r.id });
+  } catch (err) {
+    console.error("❌ External trip-request delete error:", err.message);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // Serve Vite Static Files in Production
 const distPath = path.join(__dirname, "dist");
 app.use(express.static(distPath));
