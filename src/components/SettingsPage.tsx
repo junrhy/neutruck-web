@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { SLACK_EVENT_OPTIONS, SlackEventKey, getSlackEnabledEvents, sendSlackTestMessage } from "../utils/slack";
 import { invoke } from "@tauri-apps/api/core";
 import AutoUpdater from "./AutoUpdater";
 import Database from "@tauri-apps/plugin-sql";
@@ -1864,6 +1865,33 @@ function LicenseTabSection({ onVerificationChange }: { onVerificationChange?: (i
 function DevSettingsTabSection() {
   const [webhookEnabled, setWebhookEnabled] = useState(() => localStorage.getItem("neutruck_dev_webhook_enabled") === "true");
   const [webhookUrl, setWebhookUrl] = useState(() => localStorage.getItem("neutruck_dev_webhook_url") || "");
+  const [slackEnabled, setSlackEnabled] = useState(() => localStorage.getItem("neutruck_slack_enabled") === "true");
+  const [slackUrl, setSlackUrl] = useState(() => localStorage.getItem("neutruck_slack_webhook_url") || "");
+  const [slackEvents, setSlackEvents] = useState<Record<SlackEventKey, boolean>>(() => getSlackEnabledEvents());
+  const [slackTesting, setSlackTesting] = useState(false);
+  const [slackResult, setSlackResult] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const handleSaveSlack = () => {
+    localStorage.setItem("neutruck_slack_enabled", String(slackEnabled));
+    localStorage.setItem("neutruck_slack_webhook_url", slackUrl.trim());
+    localStorage.setItem("neutruck_slack_events", JSON.stringify(slackEvents));
+    setSlackResult({ ok: true, msg: "✅ Slack settings saved." });
+  };
+
+  const handleTestSlack = async () => {
+    if (!slackUrl.trim()) {
+      setSlackResult({ ok: false, msg: "⚠️ Please enter a Slack Incoming Webhook URL first." });
+      return;
+    }
+    setSlackTesting(true);
+    setSlackResult(null);
+    const res = await sendSlackTestMessage(slackUrl.trim());
+    setSlackResult({
+      ok: res.ok,
+      msg: res.ok ? "✅ Test message sent to your Slack channel!" : `❌ Failed: ${res.error || "Unknown error"}`,
+    });
+    setSlackTesting(false);
+  };
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -1945,6 +1973,94 @@ function DevSettingsTabSection() {
             {testResult && (
               <div style={{ fontSize: "0.8rem", color: testResult.ok ? "#10b981" : "#f43f5e", fontWeight: 600 }}>
                 {testResult.msg}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Slack Channel Notifications Card */}
+      <div className="card" style={{ padding: "1.25rem", marginTop: "1rem" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem" }}>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: "0.95rem", color: "var(--text-main)" }}>
+              💬 Slack Channel Notifications
+            </div>
+            <div style={{ fontSize: "0.78rem", color: "var(--text-dim)", marginTop: "0.15rem" }}>
+              Send real-time Trip Request and Dispatch Operation alerts to a Slack channel via Incoming Webhook.
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={slackEnabled}
+            onChange={(e) => {
+              setSlackEnabled(e.target.checked);
+              localStorage.setItem("neutruck_slack_enabled", String(e.target.checked));
+            }}
+            style={{ width: "18px", height: "18px", accentColor: "var(--primary)" }}
+          />
+        </div>
+
+        {slackEnabled && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "1rem", marginTop: "1rem", paddingTop: "1rem", borderTop: "1px solid var(--border)" }}>
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label">Slack Incoming Webhook URL</label>
+              <input
+                type="text"
+                className="form-input"
+                value={slackUrl}
+                onChange={(e) => setSlackUrl(e.target.value)}
+                placeholder="https://hooks.slack.com/services/..."
+                style={{ fontFamily: "monospace" }}
+              />
+            </div>
+
+            <div>
+              <div style={{ fontSize: "0.78rem", fontWeight: 800, color: "var(--text-dim)", textTransform: "uppercase", marginBottom: "0.5rem" }}>
+                Events to Send to Slack
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "0.45rem" }}>
+                {SLACK_EVENT_OPTIONS.map((opt) => (
+                  <label
+                    key={opt.key}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                      fontSize: "0.82rem",
+                      cursor: "pointer",
+                      padding: "0.4rem 0.6rem",
+                      borderRadius: "6px",
+                      background: "var(--bg-main)",
+                      border: "1px solid var(--border)",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(slackEvents[opt.key])}
+                      onChange={(e) =>
+                        setSlackEvents((prev) => ({ ...prev, [opt.key]: e.target.checked }))
+                      }
+                      style={{ accentColor: "var(--primary)" }}
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+              <button type="button" className="btn btn-primary" onClick={handleSaveSlack}>
+                💾 Save Slack Settings
+              </button>
+              <button type="button" className="btn btn-outline" onClick={handleTestSlack} disabled={slackTesting}>
+                {slackTesting ? "Sending..." : "🔔 Send Test Message"}
+              </button>
+            </div>
+
+            {slackResult && (
+              <div style={{ fontSize: "0.8rem", color: slackResult.ok ? "#10b981" : "#f43f5e", fontWeight: 600 }}>
+                {slackResult.msg}
               </div>
             )}
           </div>

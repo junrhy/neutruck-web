@@ -997,6 +997,32 @@ app.post("/api/backup/import", async (req, res) => {
 });
 
 
+// Slack Incoming Webhook Proxy (avoids browser CORS restrictions)
+app.post("/api/slack-notify", async (req, res) => {
+  const { webhookUrl, text } = req.body || {};
+  if (!webhookUrl || typeof webhookUrl !== "string" || !webhookUrl.startsWith("https://hooks.slack.com/")) {
+    return res.status(400).json({ ok: false, error: "Invalid Slack Incoming Webhook URL." });
+  }
+  if (!text || typeof text !== "string") {
+    return res.status(400).json({ ok: false, error: "Missing message text." });
+  }
+  try {
+    const slackRes = await fetch(webhookUrl.trim(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    const bodyText = await slackRes.text().catch(() => "");
+    if (!slackRes.ok) {
+      return res.status(slackRes.status).json({ ok: false, error: bodyText || `HTTP ${slackRes.status}` });
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("❌ Slack notify error:", err.message);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // Serve Vite Static Files in Production
 const distPath = path.join(__dirname, "dist");
 app.use(express.static(distPath));

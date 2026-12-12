@@ -35,6 +35,7 @@ import { useDialog } from "./components/common/CustomDialogModal";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getNextSequentialId } from "./utils/idGenerator";
+import { sendSlackNotification } from "./utils/slack";
 import "./App.css";
 
 const INITIAL_TRUCK_MODELS: string[] = [
@@ -685,6 +686,14 @@ export default function App() {
         showAlert(`Failed to save trip request to DB: ${err.message || String(err)}`, "Database Error", "danger");
       }
     }
+
+    sendSlackNotification("trip_request_created", `📥 New Trip Request (${withHistory.id})`, [
+      `• *Shipper:* ${withHistory.clientName}`,
+      `• *Type:* ${withHistory.tripType}`,
+      `• *Route:* ${withHistory.pickupLocation} ➔ ${withHistory.dropoffLocation}`,
+      `• *Requested:* ${withHistory.requestedDate}`,
+      withHistory.containerNumber ? `• *Container #:* ${withHistory.containerNumber}` : "",
+    ]);
   };
 
   const handleUpdateTripRequest = async (updated: TripRequest) => {
@@ -762,6 +771,21 @@ export default function App() {
           ? `Trip Request CONFIRMED for ${finalUpdated.clientName} (${finalUpdated.tripType}: ${finalUpdated.pickupLocation} to ${finalUpdated.dropoffLocation}). Track live: ${trackUrl}`
           : `Trip Request CANCELLED for ${finalUpdated.clientName} (${finalUpdated.pickupLocation} to ${finalUpdated.dropoffLocation})${finalUpdated.cancellationReason ? ` - Reason: ${finalUpdated.cancellationReason}` : ""}. Details: ${trackUrl}`;
       triggerSMSBroadcast(finalUpdated.clientName, finalUpdated.clientPhone, finalUpdated.id, msg);
+
+      sendSlackNotification(
+        finalUpdated.status === "Confirmed" ? "trip_request_confirmed" : "trip_request_cancelled",
+        finalUpdated.status === "Confirmed"
+          ? `✅ Trip Request Confirmed (${finalUpdated.id})`
+          : `❌ Trip Request Cancelled (${finalUpdated.id})`,
+        [
+          `• *Shipper:* ${finalUpdated.clientName}`,
+          `• *Route:* ${finalUpdated.pickupLocation} ➔ ${finalUpdated.dropoffLocation}`,
+          finalUpdated.status === "Cancelled" && finalUpdated.cancellationReason
+            ? `• *Reason:* ${finalUpdated.cancellationReason}`
+            : "",
+          `• *Track:* ${trackUrl}`,
+        ]
+      );
     }
   };
 
@@ -2321,6 +2345,15 @@ export default function App() {
     const wbLabel = job.waybillNumber?.trim() || job.referenceNumber?.trim() || "N/A";
     const msg = `Waybill ${wbLabel} is DISPATCHED! Assigned Truck: ${job.truckPlate} (${job.driverName}). Route: ${job.pickupLocation} to ${job.dropoffLocation}.`;
     triggerSMSBroadcast(job.clientName, job.clientPhone, wbLabel, msg);
+
+    if (job.deliveryStatus !== "Draft") {
+      sendSlackNotification("dispatch_created", `🚛 Dispatch Order Issued (${wbLabel})`, [
+        `• *Shipper:* ${job.clientName}`,
+        `• *Truck / Driver:* ${job.truckPlate} — ${job.driverName}`,
+        `• *Route:* ${job.pickupLocation} ➔ ${job.dropoffLocation}`,
+        job.containerNumber ? `• *Container #:* ${job.containerNumber}` : "",
+      ]);
+    }
   };
 
   const handleUpdateJob = async (updatedJob: DispatchJob) => {
@@ -2434,6 +2467,12 @@ export default function App() {
     const msg = `Waybill ${targetJob.waybillNumber} status updated to: ${status.toUpperCase()}. Truck Plate: ${targetJob.truckPlate}. (${companyName})`;
     triggerSMSBroadcast(targetJob.clientName, targetJob.clientPhone, targetJob.waybillNumber, msg);
 
+    sendSlackNotification("dispatch_status_updated", `🔄 Dispatch Status: ${status === "Delivered" ? "Completed" : status}`, [
+      `• *Waybill:* ${targetJob.waybillNumber || targetJob.id}`,
+      `• *Shipper:* ${targetJob.clientName}`,
+      `• *Truck:* ${targetJob.truckPlate} (${targetJob.driverName})`,
+    ]);
+
     const nowIso = new Date().toISOString().substring(0, 16);
 
     setJobs((prev) =>
@@ -2492,6 +2531,13 @@ export default function App() {
     const timestamp = new Date().toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" });
     const msg = `Location Update for Waybill ${targetJob.waybillNumber}: Truck ${targetJob.truckPlate} is at "${currentLocation}".`;
     triggerSMSBroadcast(targetJob.clientName, targetJob.clientPhone, targetJob.waybillNumber, msg);
+
+    sendSlackNotification("dispatch_location_updated", `📍 Live GPS Location Update`, [
+      `• *Truck:* ${targetJob.truckPlate} (${targetJob.driverName})`,
+      `• *Shipper:* ${targetJob.clientName}`,
+      `• *Location:* ${currentLocation}`,
+      `• *Time:* ${timestamp}`,
+    ]);
 
     setJobs((prev) =>
       prev.map((j) => (j.id === id ? { ...j, currentLocation, lastLocationUpdate: timestamp } : j))
