@@ -1023,6 +1023,199 @@ app.post("/api/slack-notify", async (req, res) => {
   }
 });
 
+// Helper: Get current date (YYYY-MM-DD) & time (HH:MM) in Asia/Manila
+function getManilaDateTime() {
+  const now = new Date();
+  const fmtDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const fmtTime = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Manila",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(now);
+  return { dateStr: fmtDate, timeStr: fmtTime };
+}
+
+let cachedSlackConfig = null;
+
+async function getSlackSchedulerConfig(forceRefresh = false) {
+  if (cachedSlackConfig && !forceRefresh) return cachedSlackConfig;
+  const defaults = {
+    webhookUrl: "",
+    enabled: false,
+    sendTime: "18:00",
+    lastSentDate: "",
+  };
+  if (!pool) return defaults;
+  try {
+    const res = await pool.query(
+      `SELECT setting_key, setting_value FROM neutruck.security_settings
+       WHERE setting_key IN ('slack_webhook_url', 'slack_daily_summary_enabled', 'slack_daily_summary_time', 'slack_daily_summary_last_sent')`
+    );
+    const map = {};
+    for (const row of res.rows || []) {
+      map[row.setting_key] = row.setting_value;
+    }
+    cachedSlackConfig = {
+      webhookUrl: map.slack_webhook_url || "",
+      enabled: map.slack_daily_summary_enabled === "true",
+      sendTime: map.slack_daily_summary_time || "18:00",
+      lastSentDate: map.slack_daily_summary_last_sent || "",
+    };
+    return cachedSlackConfig;
+  } catch (err) {
+    console.warn("⚠️ Failed to read Slack scheduler config:", err.message);
+    return defaults;
+  }
+}
+
+async function upsertSecuritySetting(key, value) {
+  if (!pool) return;
+  await pool.query(
+    `INSERT INTO neutruck.security_settings (setting_key, setting_value, updated_at)
+     VALUES ($1, $2, CURRENT_TIMESTAMP)
+     ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_at = CURRENT_TIMESTAMP`,
+    [key, String(value)]
+  );
+}
+
+async function buildAndSendDailySlackSummary(overrideWebhookUrl) {
+  if (!pool) {
+    return { ok: false, error: "Database not connected." };
+  }
+  const cfg = await getSlackSchedulerConfig();
+  const webhookUrl = (overrideWebhookUrl || cfg.webhookUrl || "").trim();
+  if (!webhookUrl || !webhookUrl.startsWith("https://hooks.slack.com/")) {
+    return { ok: false, error: "Valid Slack Incoming Webhook URL is required." };
+  }
+
+  const { dateStr } = getManilaDateTime();
+
+  const [profRes, reqRes, jobRes, recRes] = await Promise.all([
+    pool.query("SELECT company_name FROM neutruck.company_profile WHERE id = 1").catch(() => ({ rows: [] })),
+    pool.query("SELECT status FROM neutruck.trip_requests WHERE requested_date LIKE $1 OR TO_CHAR(created_at AT TIME ZONE 'Asia/Manila', 'YYYY-MM-DD') = $2", [`${dateStr}%`, dateStr]).catch(() => ({ rows: [] })),
+    pool.query("SELECT delivery_status, freight_fee, fuel_allowance, driver_rate, helper_commission FROM neutruck.dispatch_jobs WHERE dispatch_date LIKE $1 AND (is_archived IS NULL OR is_archived = FALSE)", [`${dateStr}%`]).catch(() => ({ rows: [] })),
+    pool.query("SELECT amount_paid FROM neutruck.waybill_receipts WHERE timestamp LIKE $1", [`${dateStr}%`]).catch(() => ({ rows: [] })),
+  ]);
+
+  const companyName = profRes.rows?.[0]?.company_name || "NeuTruck";
+  const reqs = reqRes.rows || [];
+  const jobs = jobRes.rows || [];
+  const recs = recRes.rows || [];
+
+  const reqPending = reqs.filter((r) => r.status === "Pending Confirmation").length;
+  const reqConfirmed = reqs.filter((r) => r.status === "Confirmed").length;
+  const reqDispatched = reqs.filter((r) => r.status === "Dispatched").length;
+  const reqCancelled = reqs.filter((r) => r.status === "Cancelled").length;
+
+  const validJobs = jobs.filter((j) => j.delivery_status !== "Draft" && j.delivery_status !== "Cancelled");
+  const jobsCompleted = validJobs.filter((j) => j.delivery_status === "Delivered").length;
+  const jobsInProgress = validJobs.length - jobsCompleted;
+  const jobsCancelled = jobs.filter((j) => j.delivery_status === "Cancelled").length;
+
+  const totalFreight = validJobs.reduce((s, j) => s + Number(j.freight_fee || 0), 0);
+  const totalFuel = validJobs.reduce((s, j) => s + Number(j.fuel_allowance || 0), 0);
+  const totalCrew = validJobs.reduce((s, j) => s + Number(j.driver_rate || 0) + Number(j.helper_commission || 0), 0);
+  const totalCollected = recs.reduce((s, r) => s + Number(r.amount_paid || 0), 0);
+
+  const fmtPhp = (n) => `₱${Math.round(n).toLocaleString("en-US")}`;
+
+  const text = [
+    `📊 *Daily Operations Summary — ${companyName}* (${dateStr})`,
+    ``,
+    `📥 *Trip Requests Today:* ${reqs.length}`,
+    `• Pending: ${reqPending} | Confirmed: ${reqConfirmed} | Dispatched: ${reqDispatched} | Cancelled: ${reqCancelled}`,
+    ``,
+    `🚛 *Dispatches Today:* ${validJobs.length}`,
+    `• Completed: ${jobsCompleted} | In Progress: ${jobsInProgress} | Cancelled: ${jobsCancelled}`,
+    ``,
+    `💰 *Financial Snapshot:*`,
+    `• Gross Freight: ${fmtPhp(totalFreight)}`,
+    `• Payments Collected: ${fmtPhp(totalCollected)}`,
+    `• Fuel Allowance: ${fmtPhp(totalFuel)} | Crew Birada: ${fmtPhp(totalCrew)}`,
+  ].join("\n");
+
+  const slackRes = await fetch(webhookUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  if (!slackRes.ok) {
+    const errText = await slackRes.text().catch(() => "");
+    return { ok: false, error: errText || `HTTP ${slackRes.status}` };
+  }
+  await upsertSecuritySetting("slack_daily_summary_last_sent", dateStr).catch(() => {});
+  if (cachedSlackConfig) {
+    cachedSlackConfig.lastSentDate = dateStr;
+  }
+  return { ok: true, dateStr };
+}
+
+app.get("/api/slack-daily-summary/config", async (req, res) => {
+  const cfg = await getSlackSchedulerConfig(true);
+  res.json(cfg);
+});
+
+app.post("/api/slack-daily-summary/config", async (req, res) => {
+  const { webhookUrl = "", enabled = false, sendTime = "18:00" } = req.body || {};
+  try {
+    await upsertSecuritySetting("slack_webhook_url", webhookUrl.trim());
+    await upsertSecuritySetting("slack_daily_summary_enabled", Boolean(enabled));
+    await upsertSecuritySetting("slack_daily_summary_time", sendTime || "18:00");
+    cachedSlackConfig = {
+      webhookUrl: webhookUrl.trim(),
+      enabled: Boolean(enabled),
+      sendTime: sendTime || "18:00",
+      lastSentDate: cachedSlackConfig?.lastSentDate || "",
+    };
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("❌ Save Slack scheduler config error:", err.message);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post("/api/slack-daily-summary/send-now", async (req, res) => {
+  const { webhookUrl } = req.body || {};
+  try {
+    const result = await buildAndSendDailySlackSummary(webhookUrl);
+    if (!result.ok) {
+      return res.status(400).json(result);
+    }
+    res.json(result);
+  } catch (err) {
+    console.error("❌ Send daily Slack summary error:", err.message);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Background Daily Slack Summary Scheduler (checks every 60 seconds in Asia/Manila)
+setInterval(async () => {
+  try {
+    if (!pool) return;
+    const cfg = await getSlackSchedulerConfig();
+    if (!cfg.enabled || !cfg.webhookUrl) return;
+    const { dateStr, timeStr } = getManilaDateTime();
+    if (cfg.lastSentDate === dateStr) return;
+    if (timeStr === cfg.sendTime) {
+      console.log(`⏰ [Slack Scheduler] Sending daily summary for ${dateStr} (${timeStr} PH)...`);
+      const res = await buildAndSendDailySlackSummary(cfg.webhookUrl);
+      if (res.ok) {
+        console.log(`✅ [Slack Scheduler] Daily summary sent for ${dateStr}.`);
+      } else {
+        console.warn(`⚠️ [Slack Scheduler] Failed:`, res.error);
+      }
+    }
+  } catch (err) {
+    console.warn("⚠️ [Slack Scheduler] Tick error:", err.message);
+  }
+}, 60 * 1000);
+
 // Serve Vite Static Files in Production
 const distPath = path.join(__dirname, "dist");
 app.use(express.static(distPath));

@@ -1870,12 +1870,67 @@ function DevSettingsTabSection() {
   const [slackEvents, setSlackEvents] = useState<Record<SlackEventKey, boolean>>(() => getSlackEnabledEvents());
   const [slackTesting, setSlackTesting] = useState(false);
   const [slackResult, setSlackResult] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [dailySummaryEnabled, setDailySummaryEnabled] = useState(false);
+  const [dailySummaryTime, setDailySummaryTime] = useState("18:00");
+  const [sendingSummary, setSendingSummary] = useState(false);
 
-  const handleSaveSlack = () => {
+  useEffect(() => {
+    fetch("/api/slack-daily-summary/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cfg) => {
+        if (!cfg) return;
+        if (cfg.webhookUrl && !localStorage.getItem("neutruck_slack_webhook_url")) {
+          setSlackUrl(cfg.webhookUrl);
+        }
+        setDailySummaryEnabled(Boolean(cfg.enabled));
+        if (cfg.sendTime) setDailySummaryTime(cfg.sendTime);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSaveSlack = async () => {
     localStorage.setItem("neutruck_slack_enabled", String(slackEnabled));
     localStorage.setItem("neutruck_slack_webhook_url", slackUrl.trim());
     localStorage.setItem("neutruck_slack_events", JSON.stringify(slackEvents));
-    setSlackResult({ ok: true, msg: "✅ Slack settings saved." });
+    try {
+      await fetch("/api/slack-daily-summary/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          webhookUrl: slackUrl.trim(),
+          enabled: slackEnabled && dailySummaryEnabled,
+          sendTime: dailySummaryTime || "18:00",
+        }),
+      });
+    } catch {
+      // Desktop mode without web backend
+    }
+    setSlackResult({ ok: true, msg: "✅ Slack settings & daily summary schedule saved." });
+  };
+
+  const handleSendDailySummaryNow = async () => {
+    if (!slackUrl.trim()) {
+      setSlackResult({ ok: false, msg: "⚠️ Please enter a Slack Incoming Webhook URL first." });
+      return;
+    }
+    setSendingSummary(true);
+    setSlackResult(null);
+    try {
+      const res = await fetch("/api/slack-daily-summary/send-now", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ webhookUrl: slackUrl.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setSlackResult({
+        ok: res.ok && data.ok,
+        msg: res.ok && data.ok ? "✅ Today's daily summary sent to Slack!" : `❌ Failed: ${data.error || `HTTP ${res.status}`}`,
+      });
+    } catch (err: any) {
+      setSlackResult({ ok: false, msg: `❌ Failed: ${err?.message || "Network error"}` });
+    } finally {
+      setSendingSummary(false);
+    }
   };
 
   const handleTestSlack = async () => {
@@ -2049,12 +2104,50 @@ function DevSettingsTabSection() {
               </div>
             </div>
 
+            {/* Daily Scheduled Summary */}
+            <div style={{ padding: "0.85rem", borderRadius: "8px", background: "var(--bg-main)", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+                <div>
+                  <div style={{ fontSize: "0.84rem", fontWeight: 800, color: "var(--text-main)" }}>
+                    📅 Daily Transaction Summary Scheduler
+                  </div>
+                  <div style={{ fontSize: "0.74rem", color: "var(--text-dim)" }}>
+                    Automatically posts today's Trip Requests, Dispatches, and Financial totals to Slack once per day (runs on server).
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={dailySummaryEnabled}
+                  onChange={(e) => setDailySummaryEnabled(e.target.checked)}
+                  style={{ width: "17px", height: "17px", accentColor: "var(--primary)" }}
+                />
+              </div>
+
+              {dailySummaryEnabled && (
+                <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+                  <label style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--text-main)" }}>
+                    Send Time (PH Time):
+                  </label>
+                  <input
+                    type="time"
+                    className="form-input"
+                    value={dailySummaryTime}
+                    onChange={(e) => setDailySummaryTime(e.target.value)}
+                    style={{ width: "140px" }}
+                  />
+                </div>
+              )}
+            </div>
+
             <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
               <button type="button" className="btn btn-primary" onClick={handleSaveSlack}>
                 💾 Save Slack Settings
               </button>
               <button type="button" className="btn btn-outline" onClick={handleTestSlack} disabled={slackTesting}>
                 {slackTesting ? "Sending..." : "🔔 Send Test Message"}
+              </button>
+              <button type="button" className="btn btn-outline" onClick={handleSendDailySummaryNow} disabled={sendingSummary}>
+                {sendingSummary ? "Sending..." : "📊 Send Daily Summary Now"}
               </button>
             </div>
 
